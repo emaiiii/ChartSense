@@ -1,6 +1,7 @@
 // RevealPanel shows the post-answer verdict: correct/incorrect (color-coded),
-// the historical base rate for the setup type, the plain-language "why", and the
-// persistent educational disclaimer. Renders nothing meaningful pre-answer.
+// the anchor (expected % move), actual rawMove, outcome bucket, base rates,
+// the plain-language "why", and the persistent educational disclaimer.
+// Renders nothing meaningful pre-answer.
 
 import { DISCLAIMER, OUTCOME_LABELS } from '@/lib/constants';
 import type { AnswerResult, Outcome } from '@/lib/challenge';
@@ -14,6 +15,11 @@ function pct(fraction: number): number {
   return Math.round(fraction * 100);
 }
 
+function formatPercent(value: number): string {
+  const sign = value >= 0 ? '+' : '';
+  return `${sign}${value.toFixed(2)}%`;
+}
+
 export default function RevealPanel({ guess, result }: RevealPanelProps) {
   // Pre-answer: still surface the disclaimer so it is genuinely persistent.
   if (!guess || !result) {
@@ -24,7 +30,7 @@ export default function RevealPanel({ guess, result }: RevealPanelProps) {
     );
   }
 
-  const { correct, outcome, baseRate, why } = result;
+  const { correct, outcome, baseRate, why, anchor, rawMove } = result;
 
   return (
     <section
@@ -37,10 +43,25 @@ export default function RevealPanel({ guess, result }: RevealPanelProps) {
         <strong>{OUTCOME_LABELS[outcome]}</strong>.
       </p>
 
+      <div className="reveal-comparison">
+        <div className="reveal-metric">
+          <span className="reveal-metric-label">Expected (anchor):</span>
+          <span className="reveal-metric-value">{formatPercent(anchor)}</span>
+        </div>
+        <div className="reveal-metric">
+          <span className="reveal-metric-label">Actual move:</span>
+          <span
+            className="reveal-metric-value"
+            style={{ color: rawMove >= 0 ? 'var(--up)' : 'var(--down)' }}
+          >
+            {formatPercent(rawMove)}
+          </span>
+        </div>
+      </div>
+
       <p className="reveal-baserate">
-        This setup resolved up {pct(baseRate.up)}% / sideways{' '}
-        {pct(baseRate.sideways)}% / down {pct(baseRate.down)}% across n=
-        {baseRate.n} historical cases.
+        Across n={baseRate.n} historical cases of this setup type, the average move
+        was {formatPercent(anchor)}.
       </p>
 
       <p className="reveal-why">{why}</p>

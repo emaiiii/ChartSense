@@ -29,7 +29,7 @@ describe('PredictControls', () => {
   it('does not fire when disabled', () => {
     const onPredict = vi.fn();
     render(<PredictControls onPredict={onPredict} disabled />);
-    fireEvent.click(screen.getByRole('button', { name: /Predict Up/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Predict Over/ }));
     expect(onPredict).not.toHaveBeenCalled();
   });
 });
@@ -47,25 +47,30 @@ describe('StatsBar', () => {
 describe('RevealPanel', () => {
   const result: AnswerResult = {
     correct: true,
-    outcome: 'up',
+    outcome: 'very_over',
     future: [],
-    baseRate: { up: 0.54, sideways: 0.28, down: 0.18, n: 312 },
+    baseRate: { up: 0.54, sideways: 0.28, down: 0.18, n: 312, anchor: 2.5 },
     why: 'Momentum continued past the cutoff.',
+    anchor: 2.5,
+    rawMove: 10.2,
   };
 
-  it('shows the disclaimer, base rate, verdict, and why after an answer', () => {
-    render(<RevealPanel guess="up" result={result} />);
+  it('shows the disclaimer, anchor, rawMove, verdict, and why after an answer', () => {
+    render(<RevealPanel guess="very_over" result={result} />);
     expect(screen.getByText(DISCLAIMER)).toBeInTheDocument();
-    // Base rate copy with the n and percentages.
-    expect(
-      screen.getByText(/up 54% \/ sideways 28% \/ down 18% across n=312/i),
-    ).toBeInTheDocument();
+    // Check for anchor and rawMove display
+    expect(screen.getByText(/Expected \(anchor\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/Actual move:/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/\+2\.50%/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/\+10\.20%/)).toBeInTheDocument();
+    // Base rate copy with n
+    expect(screen.getByText(/n=312/i)).toBeInTheDocument();
     expect(screen.getByText(/Correct/)).toBeInTheDocument();
     expect(screen.getByText(result.why)).toBeInTheDocument();
   });
 
   it('shows incorrect verdict when the guess is wrong', () => {
-    render(<RevealPanel guess="down" result={{ ...result, correct: false }} />);
+    render(<RevealPanel guess="very_under" result={{ ...result, correct: false }} />);
     expect(screen.getByText(/Incorrect/)).toBeInTheDocument();
   });
 

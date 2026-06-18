@@ -11,10 +11,10 @@ import { rowsToAttempts, loadAttempts, recordAttempt, type AttemptRow } from '@/
 
 // Out-of-order rows on purpose: rowsToAttempts/loadAttempts must sort by created_at.
 const ROWS: AttemptRow[] = [
-  { challenge_id: 'c2', guess: 'down', correct: false, created_at: '2026-06-02T00:00:00Z' },
-  { challenge_id: 'c1', guess: 'up', correct: true, created_at: '2026-06-01T00:00:00Z' },
-  { challenge_id: 'c4', guess: 'up', correct: true, created_at: '2026-06-04T00:00:00Z' },
-  { challenge_id: 'c3', guess: 'sideways', correct: true, created_at: '2026-06-03T00:00:00Z' },
+  { challenge_id: 'c2', guess: 'very_under', correct: false, created_at: '2026-06-02T00:00:00Z' },
+  { challenge_id: 'c1', guess: 'very_over', correct: true, created_at: '2026-06-01T00:00:00Z' },
+  { challenge_id: 'c4', guess: 'over', correct: true, created_at: '2026-06-04T00:00:00Z' },
+  { challenge_id: 'c3', guess: 'under', correct: true, created_at: '2026-06-03T00:00:00Z' },
 ];
 // Chronological order is c1(✓) c2(✗) c3(✓) c4(✓):
 //   total=4, correct=3, accuracy=75, current streak (from end) = 2 (c4, c3).
@@ -23,10 +23,10 @@ describe('rowsToAttempts', () => {
   it('orders oldest -> newest and preserves guess/correct', () => {
     const attempts = rowsToAttempts(ROWS);
     expect(attempts).toEqual([
-      { guess: 'up', correct: true },
-      { guess: 'down', correct: false },
-      { guess: 'sideways', correct: true },
-      { guess: 'up', correct: true },
+      { guess: 'very_over', correct: true },
+      { guess: 'very_under', correct: false },
+      { guess: 'under', correct: true },
+      { guess: 'over', correct: true },
     ]);
   });
 
@@ -39,7 +39,7 @@ describe('rowsToAttempts', () => {
     const bad: AttemptRow[] = [
       { challenge_id: 'x', guess: 'banana', correct: true, created_at: '2026-06-01T00:00:00Z' },
     ];
-    expect(rowsToAttempts(bad)).toEqual([{ guess: 'sideways', correct: true }]);
+    expect(rowsToAttempts(bad)).toEqual([{ guess: 'under', correct: true }]);
   });
 });
 
@@ -84,21 +84,21 @@ describe('recordAttempt (fake supabase)', () => {
     const ok = await recordAttempt(client, {
       userId: 'u1',
       challengeId: 'c1',
-      guess: 'up',
+      guess: 'very_over',
       correct: true,
     });
     expect(ok).toBe(true);
     expect(insert).toHaveBeenCalledWith({
       user_id: 'u1',
       challenge_id: 'c1',
-      guess: 'up',
+      guess: 'very_over',
       correct: true,
     });
   });
 
   it('returns false for a null client', async () => {
     expect(
-      await recordAttempt(null, { userId: 'u', challengeId: 'c', guess: 'up', correct: true }),
+      await recordAttempt(null, { userId: 'u', challengeId: 'c', guess: 'very_over', correct: true }),
     ).toBe(false);
   });
 
@@ -107,7 +107,7 @@ describe('recordAttempt (fake supabase)', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client = { from: vi.fn(() => ({ insert })) } as any;
     expect(
-      await recordAttempt(client, { userId: 'u', challengeId: 'c', guess: 'down', correct: false }),
+      await recordAttempt(client, { userId: 'u', challengeId: 'c', guess: 'very_under', correct: false }),
     ).toBe(false);
   });
 });

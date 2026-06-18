@@ -26,9 +26,10 @@ export const WINDOW_SIZE = SETUP_WINDOW + FUTURE_WINDOW;
 
 // Outcome labeling: compare normalized close at future[19] vs close at cutoff
 // (setup[79]). Band = +/- this fraction. Above -> up, below -> down, inside -> sideways.
-export const OUTCOME_THRESHOLD = 0.02; // 2%
+export const OUTCOME_THRESHOLD = 0.02; // Legacy 2% threshold for tests
+export const BUCKET_BAND_PERCENT = 7; // v1.1: 4-bucket system uses 7% bands around anchor
 
-// Normalization: rescale each window so setup[0].c === this base value.
+// Normalization: rescale each window so setup[79].c === this base value (cutoff candle).
 export const NORMALIZE_BASE = 100;
 
 // Target library size for v1.
@@ -43,12 +44,13 @@ export const RANGE_BAND = 0.06; // within +/-6% of mean close => treated as a ra
 export const TREND_SLOPE = 0.04; // net move over setup to call trend up/down
 
 // ---- App config -------------------------------------------------------------
-export const OUTCOMES = ['up', 'sideways', 'down'] as const;
+export const OUTCOMES = ['very_under', 'under', 'over', 'very_over'] as const;
 
 export const OUTCOME_LABELS: Record<string, string> = {
-  up: 'Up',
-  sideways: 'Sideways',
-  down: 'Down',
+  very_under: 'Very Under',
+  under: 'Under',
+  over: 'Over',
+  very_over: 'Very Over',
 };
 
 export const SETUP_TYPE_LABELS: Record<string, string> = {

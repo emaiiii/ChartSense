@@ -48,6 +48,7 @@ import {
   MIN_CHALLENGES,
   RANGE_BAND,
   TREND_SLOPE,
+  BUCKET_BAND_PERCENT,
 } from '../lib/constants';
 
 // ---------------------------------------------------------------------------
@@ -254,15 +255,16 @@ function round4(n: number): number {
 }
 
 /**
- * Normalize a raw window so setup[0].c === NORMALIZE_BASE, applying the SAME
- * scale factor to every OHLC in BOTH setup and future. Assigns relative time
- * indices: setup 0..(setupLen-1), future continues setupLen..(size-1) so the
- * app can simply append future after setup. Pure — exported for tests.
+ * Normalize a raw window so setup[79].c === NORMALIZE_BASE (the cutoff candle),
+ * applying the SAME scale factor to every OHLC in BOTH setup and future. Assigns
+ * relative time indices: setup 0..(setupLen-1), future continues setupLen..(size-1)
+ * so the app can simply append future after setup. Pure — exported for tests.
  */
 export function normalizeWindow(win: RawWindow): { setup: Candle[]; future: Candle[] } {
-  const anchor = win.setup[0]?.c;
+  const cutoffIndex = win.setup.length - 1;
+  const anchor = win.setup[cutoffIndex]?.c;
   if (!anchor || anchor <= 0) {
-    throw new Error('normalizeWindow: invalid anchor close on setup[0]');
+    throw new Error('normalizeWindow: invalid anchor close on setup[79]');
   }
   const scale = NORMALIZE_BASE / anchor;
 
@@ -278,7 +280,7 @@ export function normalizeWindow(win: RawWindow): { setup: Candle[]; future: Cand
   const future = win.future.map((rc, i) => scaleCandle(rc, win.setup.length + i));
 
   // Guarantee the acceptance criterion exactly, defeating float drift.
-  setup[0].c = NORMALIZE_BASE;
+  setup[cutoffIndex].c = NORMALIZE_BASE;
 
   return { setup, future };
 }
@@ -288,20 +290,31 @@ export function normalizeWindow(win: RawWindow): { setup: Candle[]; future: Cand
 // ===========================================================================
 
 /**
- * Label the outcome from the normalized closes: relative move from the cutoff
- * close (setup[79]) to the final future close (future[19]).
- *   > +OUTCOME_THRESHOLD -> 'up'
- *   < -OUTCOME_THRESHOLD -> 'down'
- *   within band          -> 'sideways'
- * Pure — exported for tests.
+ * Compute the raw % move from the cutoff candle (setup[79]) to the final future
+ * close (future[19]). Since setup[79].c is normalized to 100, the move is simply
+ * (future[last].c - 100). Pure — exported for tests.
  */
-export function labelOutcome(setup: Candle[], future: Candle[]): Outcome {
+export function computeRawMove(setup: Candle[], future: Candle[]): number {
   const cutoff = setup[setup.length - 1].c;
   const end = future[future.length - 1].c;
-  const change = (end - cutoff) / cutoff;
-  if (change > OUTCOME_THRESHOLD) return 'up';
-  if (change < -OUTCOME_THRESHOLD) return 'down';
-  return 'sideways';
+  return ((end - cutoff) / cutoff) * 100; // percentage move
+}
+
+/**
+ * Label the outcome from the normalized closes using the 4-bucket system.
+ * Compares rawMove to anchor +/- BUCKET_BAND_PERCENT (7%).
+ *   < anchor - 7  -> 'very_under'
+ *   < anchor      -> 'under'
+ *   < anchor + 7  -> 'over'
+ *   >= anchor + 7 -> 'very_over'
+ * Pure — exported for tests.
+ */
+export function labelOutcome(rawMove: number, anchor: number): Outcome {
+  const band = BUCKET_BAND_PERCENT;
+  if (rawMove < anchor - band) return 'very_under';
+  if (rawMove < anchor) return 'under';
+  if (rawMove < anchor + band) return 'over';
+  return 'very_over';
 }
 
 // ===========================================================================
@@ -415,9 +428,10 @@ const SETUP_PHRASE: Record<SetupType, string> = {
 };
 
 const OUTCOME_PHRASE: Record<Outcome, string> = {
-  up: 'price continued higher',
-  down: 'price rolled over and fell',
-  sideways: 'price went nowhere and stayed in the band',
+  very_over: 'price moved significantly above the expected level',
+  over: 'price moved moderately above the expected level',
+  under: 'price moved moderately below the expected level',
+  very_under: 'price moved significantly below the expected level',
 };
 
 function buildWhy(setupType: SetupType, outcome: Outcome): string {
@@ -441,46 +455,102 @@ function challengeId(source: string, setup: Candle[], future: Candle[]): string 
   return hashString(payload).toString(36);
 }
 
-function buildChallengeFromWindow(source: string, win: RawWindow): Challenge | null {
+/** Intermediate representation before anchors are computed */
+interface PreChallenge {
+  id: string;
+  source: string;
+  setup: Candle[];
+  future: Candle[];
+  setupType: SetupType;
+  rawMove: number;
+}
+
+function buildPreChallengeFromWindow(source: string, win: RawWindow): PreChallenge | null {
   // Guard against degenerate windows (e.g. a zero/negative anchor).
   if (win.setup.length !== SETUP_WINDOW || win.future.length !== FUTURE_WINDOW) return null;
-  if (!win.setup[0] || win.setup[0].c <= 0) return null;
+  const cutoffIndex = win.setup.length - 1;
+  if (!win.setup[cutoffIndex] || win.setup[cutoffIndex].c <= 0) return null;
 
   const { setup, future } = normalizeWindow(win);
-  const outcome = labelOutcome(setup, future);
   const setupType = classify(setup);
-  const why = buildWhy(setupType, outcome);
+  const rawMove = computeRawMove(setup, future);
   const id = challengeId(source, setup, future);
 
   return {
     id,
-    baseTimeframe: BASE_INTERVAL,
-    timeframes: {
-      [BASE_INTERVAL]: { setup, future },
-    },
-    outcome,
+    source,
+    setup,
+    future,
     setupType,
-    why,
+    rawMove,
   };
+}
+
+function finalizeChallenges(
+  preChallenges: PreChallenge[],
+  anchors: Record<SetupType, number>,
+): Challenge[] {
+  return preChallenges.map((pre) => {
+    const anchor = anchors[pre.setupType] ?? 0;
+    const outcome = labelOutcome(pre.rawMove, anchor);
+    const why = buildWhy(pre.setupType, outcome);
+
+    return {
+      id: pre.id,
+      baseTimeframe: BASE_INTERVAL,
+      timeframes: {
+        [BASE_INTERVAL]: { setup: pre.setup, future: pre.future },
+      },
+      outcome,
+      setupType: pre.setupType,
+      why,
+      curated: false,
+      rawMove: pre.rawMove,
+      anchor,
+    };
+  });
+}
+
+/**
+ * Compute the anchor (historical average % move) for each setupType.
+ * This is done across all pre-challenges before outcome bucketing.
+ */
+function computeAnchors(preChallenges: PreChallenge[]): Record<SetupType, number> {
+  const sums: Record<string, { total: number; count: number }> = {};
+
+  for (const pre of preChallenges) {
+    const s = (sums[pre.setupType] ??= { total: 0, count: 0 });
+    s.total += pre.rawMove;
+    s.count++;
+  }
+
+  const anchors: Record<string, number> = {};
+  for (const [setupType, s] of Object.entries(sums)) {
+    anchors[setupType] = s.count > 0 ? round4(s.total / s.count) : 0;
+  }
+
+  return anchors as Record<SetupType, number>;
 }
 
 function computeBaseRates(challenges: Challenge[]): BaseRates {
   // Tally per setupType.
-  const tally: Record<string, { up: number; sideways: number; down: number; n: number }> = {};
+  const tally: Record<string, { very_over: number; over: number; under: number; very_under: number; n: number; totalMove: number }> = {};
   for (const ch of challenges) {
-    const t = (tally[ch.setupType] ??= { up: 0, sideways: 0, down: 0, n: 0 });
+    const t = (tally[ch.setupType] ??= { very_over: 0, over: 0, under: 0, very_under: 0, n: 0, totalMove: 0 });
     t[ch.outcome]++;
     t.n++;
+    t.totalMove += ch.rawMove;
   }
 
   const rates: BaseRates = {};
   for (const [setupType, t] of Object.entries(tally)) {
     const n = t.n;
     const rate: BaseRate = {
-      up: round4(t.up / n),
-      sideways: round4(t.sideways / n),
-      down: round4(t.down / n),
+      up: round4(t.very_over / n), // legacy field - map very_over to up
+      sideways: round4((t.over + t.under) / n), // legacy field - map middle buckets to sideways
+      down: round4(t.very_under / n), // legacy field - map very_under to down
       n,
+      anchor: round4(t.totalMove / n),
     };
     rates[setupType as SetupType] = rate;
   }
@@ -513,21 +583,34 @@ function main(): void {
     );
   }
 
-  // 2/3/4/5/6. Slice -> normalize -> label -> classify -> assemble.
-  const challenges: Challenge[] = [];
+  // 2/3/4/5/6. Slice -> normalize -> classify -> compute anchors -> label -> assemble.
+  // First pass: build pre-challenges with raw moves.
+  const preChallenges: PreChallenge[] = [];
   const seenIds = new Set<string>();
   for (const s of series) {
     const windows = sliceWindows(s.candles);
     for (const win of windows) {
-      const ch = buildChallengeFromWindow(s.source, win);
-      if (!ch) continue;
-      if (seenIds.has(ch.id)) continue; // de-dupe identical windows
-      seenIds.add(ch.id);
-      challenges.push(ch);
+      const pre = buildPreChallengeFromWindow(s.source, win);
+      if (!pre) continue;
+      if (seenIds.has(pre.id)) continue; // de-dupe identical windows
+      seenIds.add(pre.id);
+      preChallenges.push(pre);
     }
   }
 
-  console.log(`Built ${challenges.length} unique challenges.`);
+  console.log(`Built ${preChallenges.length} unique pre-challenges.`);
+
+  // Compute anchors (average % move per setupType).
+  const anchors = computeAnchors(preChallenges);
+  console.log('\nComputed anchors (average % move per setupType):');
+  for (const [setupType, anchor] of Object.entries(anchors)) {
+    console.log(`  ${setupType.padEnd(16)} anchor=${anchor.toFixed(4)}%`);
+  }
+
+  // Second pass: apply outcome bucketing using anchors.
+  const challenges = finalizeChallenges(preChallenges, anchors);
+
+  console.log(`\nFinalized ${challenges.length} challenges with 4-bucket outcomes.`);
 
   if (challenges.length < MIN_CHALLENGES) {
     // Hard failure: the acceptance criteria require >=500. With the synthetic
@@ -551,13 +634,13 @@ function main(): void {
 
   // Distribution summary (handy sanity check).
   console.log('\nOutcome distribution:');
-  const outc: Record<string, number> = { up: 0, sideways: 0, down: 0 };
+  const outc: Record<string, number> = { very_over: 0, over: 0, under: 0, very_under: 0 };
   for (const c of challenges) outc[c.outcome]++;
-  console.log(`  up=${outc.up}  sideways=${outc.sideways}  down=${outc.down}`);
+  console.log(`  very_over=${outc.very_over}  over=${outc.over}  under=${outc.under}  very_under=${outc.very_under}`);
   console.log('\nBase rates by setup type:');
   for (const [t, r] of Object.entries(baseRates)) {
     console.log(
-      `  ${t.padEnd(16)} n=${r!.n}  up=${r!.up} sideways=${r!.sideways} down=${r!.down}`,
+      `  ${t.padEnd(16)} n=${r!.n}  anchor=${r!.anchor.toFixed(4)}%`,
     );
   }
   console.log(`\nData source: ${dataSource}.`);

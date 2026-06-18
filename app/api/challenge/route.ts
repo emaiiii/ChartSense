@@ -64,6 +64,8 @@ export async function POST(req: Request) {
     future: challenge.timeframes[challenge.baseTimeframe].future,
     baseRate: getBaseRate(challenge.setupType),
     why: challenge.why,
+    anchor: challenge.anchor,
+    rawMove: challenge.rawMove,
   };
 
   // Best-effort persistence (spec §8): if Supabase is configured AND a user is

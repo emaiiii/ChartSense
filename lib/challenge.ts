@@ -3,7 +3,7 @@
 // Keeping these types in one place means the JSON the pipeline emits and the
 // JSON the app consumes can never drift. Do NOT duplicate these definitions.
 
-export type Outcome = 'up' | 'sideways' | 'down';
+export type Outcome = 'very_under' | 'under' | 'over' | 'very_over';
 
 export type SetupType =
   | 'uptrend'
@@ -37,6 +37,9 @@ export interface Challenge {
   outcome: Outcome; // computed; NEVER sent pre-answer
   setupType: SetupType; // for base-rate grouping
   why: string; // short generated/templated explanation
+  curated: boolean; // whether this challenge has been manually verified
+  rawMove: number; // the raw % move from cutoff to end of future window
+  anchor: number; // the expected % move for this setupType
 }
 
 // What the browser receives BEFORE answering — no future, no outcome.
@@ -53,6 +56,7 @@ export interface BaseRate {
   sideways: number;
   down: number;
   n: number;
+  anchor: number; // the per-setupType historical average move
 }
 export type BaseRates = { [setupType in SetupType]?: BaseRate };
 
@@ -63,6 +67,8 @@ export interface AnswerResult {
   future: Candle[];
   baseRate: BaseRate;
   why: string;
+  anchor: number; // shown at reveal
+  rawMove: number; // actual % move shown at reveal
 }
 
 // ---------------------------------------------------------------------------

@@ -13,6 +13,7 @@ import { describe, it, expect } from 'vitest';
 import {
   normalizeWindow,
   labelOutcome,
+  computeRawMove,
   classify,
   sliceWindows,
   type RawWindow,
@@ -25,6 +26,7 @@ import {
   WINDOW_STRIDE,
   NORMALIZE_BASE,
   OUTCOME_THRESHOLD,
+  BUCKET_BAND_PERCENT,
 } from '../../lib/constants';
 
 // ---------------------------------------------------------------------------
@@ -50,58 +52,85 @@ function makeWindow(cutoff: number, endClose: number): RawWindow {
 }
 
 // ===========================================================================
-// Outcome labeling — 3 hand-built fixtures.
+// Outcome labeling — 4-bucket system with anchor.
 // ===========================================================================
 
-describe('labelOutcome', () => {
-  it('labels a clear up move as "up"', () => {
-    // +5% end vs cutoff, well above the +2% threshold.
+describe('computeRawMove', () => {
+  it('computes the raw % move from cutoff to end', () => {
+    // Cutoff at setup[79] is normalized to 100.
+    // If future[19] ends at 105, the move is +5%.
     const { setup, future } = normalizeWindow(makeWindow(100, 105));
-    expect(labelOutcome(setup, future)).toBe('up');
+    expect(computeRawMove(setup, future)).toBeCloseTo(5, 4);
   });
 
-  it('labels a clear down move as "down"', () => {
-    // -5% end vs cutoff, well below the -2% threshold.
+  it('handles negative moves', () => {
     const { setup, future } = normalizeWindow(makeWindow(100, 95));
-    expect(labelOutcome(setup, future)).toBe('down');
+    expect(computeRawMove(setup, future)).toBeCloseTo(-5, 4);
   });
 
-  it('labels an in-band move as "sideways"', () => {
-    // +1% end vs cutoff, inside the +/-2% band.
-    const { setup, future } = normalizeWindow(makeWindow(100, 101));
-    expect(labelOutcome(setup, future)).toBe('sideways');
+  it('handles zero move', () => {
+    const { setup, future } = normalizeWindow(makeWindow(100, 100));
+    expect(computeRawMove(setup, future)).toBeCloseTo(0, 4);
+  });
+});
+
+describe('labelOutcome', () => {
+  it('labels moves significantly above anchor as "very_over"', () => {
+    // anchor=0, rawMove=+10% -> well above anchor+7 -> very_over
+    expect(labelOutcome(10, 0)).toBe('very_over');
   });
 
-  it('treats EXACTLY +/-2% as "sideways" (strict band — locks boundary semantics)', () => {
-    // The band is strict (> / <), so a move of exactly the threshold is "sideways".
-    // Normalization scales both setup and future by the same factor, so 102/100
-    // and 98/100 stay exactly +/-2% after normalizing.
-    const up = normalizeWindow(makeWindow(100, 102));
-    expect(labelOutcome(up.setup, up.future)).toBe('sideways');
-    const down = normalizeWindow(makeWindow(100, 98));
-    expect(labelOutcome(down.setup, down.future)).toBe('sideways');
+  it('labels moves moderately above anchor as "over"', () => {
+    // anchor=0, rawMove=+3% -> between anchor and anchor+7 -> over
+    expect(labelOutcome(3, 0)).toBe('over');
   });
 
-  it('matches the threshold rule when recomputed independently', () => {
-    // Recompute the rule directly and assert agreement across a sweep.
-    const cases = [
-      { end: 110 },
-      { end: 102.5 },
-      { end: 101 },
-      { end: 100 },
-      { end: 99 },
-      { end: 97.4 },
-      { end: 90 },
-    ];
-    for (const { end } of cases) {
-      const { setup, future } = normalizeWindow(makeWindow(100, end));
-      const cutoff = setup[setup.length - 1].c;
-      const last = future[future.length - 1].c;
-      const change = (last - cutoff) / cutoff;
-      const expected =
-        change > OUTCOME_THRESHOLD ? 'up' : change < -OUTCOME_THRESHOLD ? 'down' : 'sideways';
-      expect(labelOutcome(setup, future)).toBe(expected);
-    }
+  it('labels moves moderately below anchor as "under"', () => {
+    // anchor=0, rawMove=-3% -> between anchor-7 and anchor -> under
+    expect(labelOutcome(-3, 0)).toBe('under');
+  });
+
+  it('labels moves significantly below anchor as "very_under"', () => {
+    // anchor=0, rawMove=-10% -> well below anchor-7 -> very_under
+    expect(labelOutcome(-10, 0)).toBe('very_under');
+  });
+
+  it('treats boundary cases correctly (7% band)', () => {
+    const anchor = 2;
+    const band = BUCKET_BAND_PERCENT;
+
+    // Exactly at anchor-7 = -5% -> under (boundary is <, not <=)
+    expect(labelOutcome(anchor - band, anchor)).toBe('under');
+
+    // Just below anchor-7 = -5.1% -> very_under
+    expect(labelOutcome(anchor - band - 0.1, anchor)).toBe('very_under');
+
+    // Exactly at anchor = 2% -> over (boundary is <, not <=)
+    expect(labelOutcome(anchor, anchor)).toBe('over');
+
+    // Just below anchor = 1.9% -> under
+    expect(labelOutcome(anchor - 0.1, anchor)).toBe('under');
+
+    // Exactly at anchor+7 = 9% -> very_over (boundary is <, not <=)
+    expect(labelOutcome(anchor + band, anchor)).toBe('very_over');
+
+    // Just below anchor+7 = 8.9% -> over
+    expect(labelOutcome(anchor + band - 0.1, anchor)).toBe('over');
+  });
+
+  it('works with non-zero anchors', () => {
+    // If the anchor for uptrend is +5%, and the raw move is +12%, that's
+    // +7% above anchor -> exactly at the boundary -> very_over
+    expect(labelOutcome(12, 5)).toBe('very_over');
+
+    // +13% is +8% above anchor -> very_over
+    expect(labelOutcome(13, 5)).toBe('very_over');
+
+    // +11.9% is +6.9% above anchor -> over
+    expect(labelOutcome(11.9, 5)).toBe('over');
+
+    // +3% is -2% below anchor -> under
+    expect(labelOutcome(3, 5)).toBe('under');
   });
 });
 
@@ -110,7 +139,7 @@ describe('labelOutcome', () => {
 // ===========================================================================
 
 describe('normalizeWindow', () => {
-  it('always yields setup[0].c === NORMALIZE_BASE (100)', () => {
+  it('always yields setup[79].c === NORMALIZE_BASE (100)', () => {
     const anchors = [0.0005, 1, 37.42, 100, 28344.91, 99999];
     for (const anchor of anchors) {
       const win: RawWindow = {
@@ -128,19 +157,21 @@ describe('normalizeWindow', () => {
         })),
       };
       const { setup } = normalizeWindow(win);
-      expect(setup[0].c).toBe(NORMALIZE_BASE);
+      const cutoffIndex = SETUP_WINDOW - 1;
+      expect(setup[cutoffIndex].c).toBe(NORMALIZE_BASE);
       // Rounded to 4 dp it must be exactly 100.
-      expect(Number(setup[0].c.toFixed(4))).toBe(100);
+      expect(Number(setup[cutoffIndex].c.toFixed(4))).toBe(100);
     }
   });
 
   it('applies the SAME scale factor to setup and future', () => {
-    // anchor=50 -> scale=2. Every value should double.
+    // Cutoff (setup[79]) at 50 -> scale=2. Every value should double.
     const win: RawWindow = {
       setup: Array.from({ length: SETUP_WINDOW }, () => ({ o: 50, h: 55, l: 45, c: 50 })),
       future: Array.from({ length: FUTURE_WINDOW }, () => ({ o: 60, h: 66, l: 54, c: 60 })),
     };
     const { setup, future } = normalizeWindow(win);
+    expect(setup[0].c).toBeCloseTo(100, 4); // 50 * 2
     expect(setup[1].h).toBeCloseTo(110, 4); // 55 * 2
     expect(setup[1].l).toBeCloseTo(90, 4); // 45 * 2
     expect(future[0].c).toBeCloseTo(120, 4); // 60 * 2

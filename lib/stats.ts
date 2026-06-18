@@ -32,7 +32,7 @@ export function rowsToAttempts(rows: AttemptRow[]): Attempt[] {
     .map((r) => ({
       // guess is constrained to Outcome by an app-side check; fall back to the
       // row's value only when it's a valid outcome (defensive against bad data).
-      guess: isOutcome(r.guess) ? r.guess : 'sideways',
+      guess: isOutcome(r.guess) ? r.guess : 'under',
       correct: r.correct,
     }));
 }

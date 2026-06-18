@@ -42,9 +42,9 @@ describe('mergeEntry (pure)', () => {
     const other = entry({ challengeId: 'c2' });
     const answered = entry({
       challengeId: 'c1',
-      guess: 'up',
+      guess: 'very_over',
       correct: true,
-      outcome: 'up',
+      outcome: 'very_over',
       reasoning: 'still a breakout',
       ts: 2000,
     });
@@ -76,10 +76,10 @@ describe('round-trip via localStorage (upsert / read / get)', () => {
 
   it('updates an existing entry rather than duplicating it', () => {
     upsertEntry(entry({ challengeId: 'c1', guess: null, correct: null }));
-    upsertEntry(entry({ challengeId: 'c1', guess: 'down', correct: false, outcome: 'down', ts: 2000 }));
+    upsertEntry(entry({ challengeId: 'c1', guess: 'very_under', correct: false, outcome: 'very_under', ts: 2000 }));
     const all = readJournal();
     expect(all.length).toBe(1);
-    expect(getEntry('c1')).toMatchObject({ guess: 'down', correct: false, outcome: 'down' });
+    expect(getEntry('c1')).toMatchObject({ guess: 'very_under', correct: false, outcome: 'very_under' });
   });
 
   it('getEntry returns undefined for an unknown id', () => {

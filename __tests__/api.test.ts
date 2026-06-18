@@ -85,7 +85,7 @@ describe('POST /api/challenge', () => {
   });
 
   it('grades an incorrect guess as correct: false', async () => {
-    const wrong = SAMPLE.outcome === 'up' ? 'down' : 'up';
+    const wrong = SAMPLE.outcome === 'very_over' ? 'very_under' : 'very_over';
     const body = await (await post({ id: SAMPLE.id, guess: wrong })).json();
     expect(body.correct).toBe(false);
     expect(body.outcome).toBe(SAMPLE.outcome);
@@ -97,7 +97,7 @@ describe('POST /api/challenge', () => {
   });
 
   it('returns 404 for an unknown id', async () => {
-    const res = await post({ id: 'definitely-not-a-real-id', guess: 'up' });
+    const res = await post({ id: 'definitely-not-a-real-id', guess: 'very_over' });
     expect(res.status).toBe(404);
   });
 });

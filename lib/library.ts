@@ -33,12 +33,90 @@ export function getById(id: string): Challenge | undefined {
  * pipeline produced no entry for that type, so the reveal always has something.
  */
 export function getBaseRate(setupType: SetupType): BaseRate {
-  return BASE_RATES[setupType] ?? { up: 1 / 3, sideways: 1 / 3, down: 1 / 3, n: 0 };
+  return BASE_RATES[setupType] ?? { up: 1 / 3, sideways: 1 / 3, down: 1 / 3, n: 0, anchor: 0 };
+}
+
+/**
+ * Filter challenges by setup type.
+ */
+export function filterBySetupType(
+  challenges: Challenge[],
+  setupType: SetupType
+): Challenge[] {
+  return challenges.filter((c) => c.setupType === setupType);
+}
+
+/**
+ * Filter challenges by curation status.
+ */
+export function filterByCurated(
+  challenges: Challenge[],
+  curated: boolean
+): Challenge[] {
+  return challenges.filter((c) => c.curated === curated);
+}
+
+/**
+ * Get challenges for drill mode: filtered by setup type and randomized.
+ * Uses a deterministic seed based on setup type for consistency.
+ */
+export function getDrillChallenges(
+  challenges: Challenge[],
+  setupType: SetupType,
+  count: number
+): Challenge[] {
+  const filtered = filterBySetupType(challenges, setupType);
+  if (filtered.length === 0) return [];
+
+  // Deterministic shuffle using setup type as seed
+  const seeded = [...filtered];
+  const seed = dailyIndex(setupType, 1000000); // Use hashString via dailyIndex
+
+  // Fisher-Yates shuffle with seeded random
+  for (let i = seeded.length - 1; i > 0; i--) {
+    const j = ((seed + i) * 0x01000193) % (i + 1);
+    [seeded[i], seeded[j]] = [seeded[j], seeded[i]];
+  }
+
+  return seeded.slice(0, count);
+}
+
+/**
+ * Get the daily challenge, filtered to curated challenges only.
+ * Returns null if no curated challenges exist.
+ */
+export function getDailyChallenge(
+  challenges: Challenge[],
+  dateKey: string
+): Challenge | null {
+  const curated = filterByCurated(challenges, true);
+  if (curated.length === 0) return null;
+
+  return curated[dailyIndex(dateKey, curated.length)];
+}
+
+/**
+ * Get a random challenge for practice mode, optionally filtered by setup type.
+ */
+export function getPracticeChallenge(
+  challenges: Challenge[],
+  setupType?: SetupType
+): Challenge | null {
+  const filtered = setupType
+    ? filterBySetupType(challenges, setupType)
+    : challenges;
+
+  if (filtered.length === 0) return null;
+
+  // Use Math.random for truly random practice selection
+  const randomIndex = Math.floor(Math.random() * filtered.length);
+  return filtered[randomIndex];
 }
 
 /**
  * Deterministic daily pick: same dateKey -> same challenge for every user, all
  * day. Selection logic lives in lib/challenge.ts (dailyIndex) so it's shared.
+ * @deprecated Use getDailyChallenge instead for curated-only selection.
  */
 export function pickDaily(dateKey: string): Challenge {
   return LIBRARY[dailyIndex(dateKey, LIBRARY.length)];
