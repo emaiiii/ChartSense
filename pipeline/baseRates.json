@@ -1,0 +1,44 @@
+{
+  "uptrend": {
+    "up": 0.5607,
+    "sideways": 0.185,
+    "down": 0.2543,
+    "n": 173
+  },
+  "failed_breakout": {
+    "up": 0.3801,
+    "sideways": 0.3099,
+    "down": 0.3099,
+    "n": 171
+  },
+  "downtrend": {
+    "up": 0.2189,
+    "sideways": 0.2426,
+    "down": 0.5385,
+    "n": 169
+  },
+  "breakout": {
+    "up": 0.5164,
+    "sideways": 0.0902,
+    "down": 0.3934,
+    "n": 122
+  },
+  "unclassified": {
+    "up": 0.3404,
+    "sideways": 0.2553,
+    "down": 0.4043,
+    "n": 47
+  },
+  "range": {
+    "up": 0.3548,
+    "sideways": 0.3226,
+    "down": 0.3226,
+    "n": 31
+  },
+  "reversal": {
+    "up": 0.4366,
+    "sideways": 0.2254,
+    "down": 0.338,
+    "n": 71
+  }
+}

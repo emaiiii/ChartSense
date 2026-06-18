@@ -1,0 +1,99 @@
+// app/api/challenge/route.ts
+// The server boundary that enforces non-negotiable rule #1 (spec §0): the
+// pre-answer payload carries setup candles only. GET projects through toPublic
+// (the single chokepoint that strips future/outcome); POST is the ONLY endpoint
+// that ever returns future/outcome.
+
+import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { toPublic, utcDateKey } from '@/lib/challenge';
+import { isCorrect } from '@/lib/scoring';
+import { getLibrary, getById, getBaseRate, pickDaily } from '@/lib/library';
+import type { Outcome, AnswerResult } from '@/lib/challenge';
+import { OUTCOMES } from '@/lib/constants';
+import { createServerClient, isSupabaseConfigured } from '@/lib/supabaseClient';
+import { recordAttempt } from '@/lib/stats';
+
+function isOutcome(v: unknown): v is Outcome {
+  return typeof v === 'string' && (OUTCOMES as readonly string[]).includes(v);
+}
+
+// GET /api/challenge?mode=daily|practice -> ChallengePublic (setup only).
+export async function GET(req: Request) {
+  const mode = new URL(req.url).searchParams.get('mode') ?? 'practice';
+
+  const challenge =
+    mode === 'daily'
+      ? pickDaily(utcDateKey(new Date()))
+      : (() => {
+          const lib = getLibrary();
+          return lib[Math.floor(Math.random() * lib.length)];
+        })();
+
+  // toPublic is the projection that guarantees no future/outcome/setupType leak.
+  return NextResponse.json(toPublic(challenge));
+}
+
+// POST /api/challenge { id, guess } -> AnswerResult (the only future/outcome path).
+export async function POST(req: Request) {
+  const body = (await req.json().catch(() => null)) as
+    | { id?: unknown; guess?: unknown }
+    | null;
+
+  const id = typeof body?.id === 'string' ? body.id : undefined;
+  const guess = body?.guess;
+
+  if (!isOutcome(guess)) {
+    return NextResponse.json(
+      { error: 'guess must be one of up | sideways | down' },
+      { status: 400 },
+    );
+  }
+  if (!id) {
+    return NextResponse.json({ error: 'id is required' }, { status: 400 });
+  }
+
+  const challenge = getById(id);
+  if (!challenge) {
+    return NextResponse.json({ error: 'challenge not found' }, { status: 404 });
+  }
+
+  const result: AnswerResult = {
+    correct: isCorrect(guess, challenge.outcome),
+    outcome: challenge.outcome,
+    future: challenge.timeframes[challenge.baseTimeframe].future,
+    baseRate: getBaseRate(challenge.setupType),
+    why: challenge.why,
+  };
+
+  // Best-effort persistence (spec §8): if Supabase is configured AND a user is
+  // signed in, record this attempt. This is wrapped so that a DB failure, an
+  // anonymous visitor, or missing config NEVER blocks returning the result and
+  // never changes the response shape.
+  await recordAttemptBestEffort(id, guess, result.correct);
+
+  return NextResponse.json(result);
+}
+
+/**
+ * Record the attempt for a signed-in user without ever throwing into the
+ * request path. No-ops silently when Supabase is unconfigured or anonymous.
+ */
+async function recordAttemptBestEffort(
+  challengeId: string,
+  guess: Outcome,
+  correct: boolean,
+): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  try {
+    const cookieStore = await cookies();
+    const supabase = createServerClient(cookieStore);
+    if (!supabase) return;
+    const { data } = await supabase.auth.getUser();
+    const userId = data.user?.id;
+    if (!userId) return; // anonymous — nothing to persist.
+    await recordAttempt(supabase, { userId, challengeId, guess, correct });
+  } catch {
+    // Any failure here is non-fatal: the user already has their grade.
+  }
+}

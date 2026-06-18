@@ -1,0 +1,45 @@
+// lib/library.ts
+// Server-only data access for the committed challenge library. Loads
+// challenges.json + baseRates.json ONCE at module scope (Node caches the JSON
+// import) and exposes typed lookups. This file must never be imported into a
+// client component — it pulls the full library (including future/outcome) into
+// the bundle, which is exactly what the API route is here to gate.
+
+import challengesJson from '@/pipeline/challenges.json';
+import baseRatesJson from '@/pipeline/baseRates.json';
+import { dailyIndex } from '@/lib/challenge';
+import type { Challenge, BaseRates, BaseRate, SetupType } from '@/lib/challenge';
+
+// Cast the imported JSON to the shared contract. The pipeline emits exactly this
+// shape; the cast keeps the JSON contract and the TS types from drifting.
+const LIBRARY = challengesJson as unknown as Challenge[];
+const BASE_RATES = baseRatesJson as unknown as BaseRates;
+
+// id -> Challenge index for O(1) POST lookups.
+const BY_ID = new Map<string, Challenge>(LIBRARY.map((c) => [c.id, c]));
+
+/** The full in-memory library (server-side only). */
+export function getLibrary(): Challenge[] {
+  return LIBRARY;
+}
+
+/** Look up a challenge by its stable id, or undefined if unknown. */
+export function getById(id: string): Challenge | undefined {
+  return BY_ID.get(id);
+}
+
+/**
+ * Base rate for a setup type. Falls back to a flat 1/3 split (n=0) if the
+ * pipeline produced no entry for that type, so the reveal always has something.
+ */
+export function getBaseRate(setupType: SetupType): BaseRate {
+  return BASE_RATES[setupType] ?? { up: 1 / 3, sideways: 1 / 3, down: 1 / 3, n: 0 };
+}
+
+/**
+ * Deterministic daily pick: same dateKey -> same challenge for every user, all
+ * day. Selection logic lives in lib/challenge.ts (dailyIndex) so it's shared.
+ */
+export function pickDaily(dateKey: string): Challenge {
+  return LIBRARY[dailyIndex(dateKey, LIBRARY.length)];
+}
