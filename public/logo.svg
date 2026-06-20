@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 32" height="32" fill="none" role="img" aria-label="ChartSense">
+  <title>ChartSense</title>
+  <!-- Candlestick mark -->
+  <line x1="9" y1="3" x2="9" y2="29" stroke="#26a69a" stroke-width="2" stroke-linecap="round"/>
+  <rect x="4.5" y="9" width="9" height="14" rx="1.5" fill="#26a69a"/>
+  <!-- Wordmark -->
+  <text x="30" y="24" font-family="'Space Grotesk', ui-sans-serif, system-ui, sans-serif" font-size="26" font-weight="700" letter-spacing="-0.5">
+    <tspan fill="#c9d1d9">Chart</tspan><tspan fill="#58a6ff">Sense</tspan>
+  </text>
+</svg>

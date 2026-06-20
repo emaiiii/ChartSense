@@ -6,6 +6,7 @@
 
 import type { Metadata } from 'next';
 import CategoryGrid from '@/components/CategoryGrid';
+import LibrarySidebar from '@/components/LibrarySidebar';
 import { CATEGORY_META, categoryHref, type CategoryCardData } from '@/lib/categories';
 import { getCategoryCounts, getLibrary } from '@/lib/library';
 
@@ -25,15 +26,21 @@ export default function ProblemsPage() {
 
   return (
     <div className="problems-page">
-      <header className="problems-head">
-        <p className="problems-eyebrow">Practice library</p>
-        <h1 className="problems-title">Problems</h1>
-        <p className="problems-sub">
-          Pick a setup type to drill, or take a mixed draw across the whole library.
-        </p>
-      </header>
+      <div className="library-layout">
+        <LibrarySidebar categories={categories} />
 
-      <CategoryGrid categories={categories} />
+        <div className="library-main">
+          <header className="problems-head">
+            <p className="problems-eyebrow">Practice library</p>
+            <h1 className="problems-title">Problems</h1>
+            <p className="problems-sub">
+              Pick a setup type to drill, or take a mixed draw across the whole library.
+            </p>
+          </header>
+
+          <CategoryGrid categories={categories} />
+        </div>
+      </div>
     </div>
   );
 }

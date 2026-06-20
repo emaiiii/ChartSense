@@ -1,6 +1,6 @@
 # ChartSense — Project Status
 
-> Last updated: 2026-06-19 — v1.2 sprint (flow redesign + landing rebuild)
+> Last updated: 2026-06-20 — v1.3 sprint (UI polish & branding)
 
 ---
 
@@ -12,9 +12,34 @@
 
 ---
 
-## Current Version: v1.2
+## Current Version: v1.3
 
-### What changed this sprint (2026-06-19)
+### What changed this sprint (2026-06-20) — UI polish & branding
+
+A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipeline changes** — purely presentation.
+
+| Area | Before (v1.2) | After (v1.3) |
+|------|---------------|--------------|
+| **Brand mark** | Text "ChartSense" in the header | **New SVG logo** — minimal wordmark + candlestick mark (`components/Logo.tsx`, `public/logo.svg`), wired into the header |
+| **Header** | Plain text nav + a global tagline line under every page | **Refined sticky terminal bar**: display-face nav with active-route highlighting (accent underline), backdrop blur; global tagline removed |
+| **Problems grid** | 2-up cards (`auto-fill`) | **3 columns** (`repeat(3, …)`) with 3 → 2 → 1 responsive fallback |
+| **Practice library** | Cards only | **New left sidebar** (`components/LibrarySidebar.tsx`): live per-category Browse nav + Difficulty/Status filter scaffold (tagged "Soon", structured for later interactivity) |
+
+#### New / changed files
+
+| File | Purpose |
+|------|---------|
+| `components/Logo.tsx` | Reusable wordmark + candlestick logo (`height` / `mark` / `color` props) |
+| `public/logo.svg` | Standalone static logo asset |
+| `components/HeaderNav.tsx` | **NEW** Client nav with active-route state (`usePathname`) |
+| `components/LibrarySidebar.tsx` | **NEW** Practice-library left rail (Browse + filter scaffold) |
+| `app/layout.tsx` | Header restructured; global tagline removed; `HeaderNav` + `Logo` wired in |
+| `app/problems/page.tsx` | Wrapped in `library-layout` (sidebar + main column) |
+| `app/globals.css` | Header restyle, library layout/rail styles, 3-column grid |
+
+> The Difficulty/Status filter chips render disabled — they are the hook for a future client-side filtering pass over the grid.
+
+### v1.2 — flow redesign + landing rebuild (2026-06-19)
 
 | Area | Before (v1.1) | After (v1.2) |
 |------|---------------|--------------|
@@ -171,8 +196,13 @@ Scoring: +3 exact "very" tier · +2 exact inner tier · 0 adjacent · −2 oppos
 
 ---
 
-## Verification (end of sprint)
+## Verification
 
+**v1.3 (UI polish, 2026-06-20):**
+- ✅ `npm run typecheck` — clean.
+- ⏳ `npm run build` / `npm test` — not re-run this sprint (UI/CSS only, no logic changes). `next lint` is not configured (interactive setup prompt).
+
+**v1.2 (end of sprint, 2026-06-19):**
 - ✅ `npm run build` — succeeds; routes show `/problems` + `/practice`, no `/daily`.
 - ✅ `npm run typecheck` — clean (fixed a pre-existing `bucketing.test.ts` type error this sprint).
 - ✅ `npm test` — 191 passing / 1 skipped.
@@ -196,7 +226,7 @@ npm run build
 
 - **Pipeline**: 784 challenges across 7 setup types.
 - **Flow**: Landing → Problems → Practice is live and fully functional (anonymous works; Supabase optional for persistence).
-- **Uncommitted**: this sprint's changes are in the working tree (not yet committed).
+- **UI**: v1.3 branding (logo), refined sticky header, 3-column Problems grid, and the practice-library sidebar are in place.
 
 ---
 
