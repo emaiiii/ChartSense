@@ -51,10 +51,26 @@ describe('GET /api/challenge', () => {
     expect(series).not.toHaveProperty('future');
   });
 
-  it('daily mode is deterministic for the same UTC date', async () => {
-    const a = await (await GET(new Request('http://localhost/api/challenge?mode=daily'))).json();
-    const b = await (await GET(new Request('http://localhost/api/challenge?mode=daily'))).json();
-    expect(a.id).toBe(b.id);
+  it('a setupType filter still returns a setup-only payload with no leak', async () => {
+    const res = await GET(
+      new Request('http://localhost/api/challenge?mode=practice&setupType=breakout'),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const keys = allKeys(body);
+    expect(keys.has('future')).toBe(false);
+    expect(keys.has('outcome')).toBe(false);
+    expect(keys.has('setupType')).toBe(false);
+  });
+
+  it('an unknown setupType falls back to the full library (still 200, no leak)', async () => {
+    const res = await GET(
+      new Request('http://localhost/api/challenge?mode=practice&setupType=banana'),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveProperty('id');
+    expect(allKeys(body).has('outcome')).toBe(false);
   });
 });
 

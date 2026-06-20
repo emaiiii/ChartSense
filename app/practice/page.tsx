@@ -11,8 +11,11 @@
 // reasoning box whose notes are saved client-side to localStorage (Option A) —
 // captured BEFORE answering so saving never depends on the server result (rule #1).
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { SETUP_TYPE_LABELS } from '@/lib/constants';
 import PredictControls from '@/components/PredictControls';
 import RevealPanel from '@/components/RevealPanel';
 import StatsBar from '@/components/StatsBar';
@@ -29,7 +32,30 @@ import type { ChallengePublic, Outcome, AnswerResult } from '@/lib/challenge';
 // ChartView touches the canvas/DOM and must be client-only; load it without SSR.
 const ChartView = dynamic(() => import('@/components/ChartView'), { ssr: false });
 
+// useSearchParams must sit under a Suspense boundary (Next.js App Router); the
+// real workbench lives in PracticeWorkbench so the page can provide one.
 export default function PracticePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="practice">
+          <p className="loading" style={{ color: 'var(--text-dim)' }}>
+            Loading challenge…
+          </p>
+        </div>
+      }
+    >
+      <PracticeWorkbench />
+    </Suspense>
+  );
+}
+
+function PracticeWorkbench() {
+  // ?category=<setupType> drills a single category; absent = mixed (all setups).
+  const searchParams = useSearchParams();
+  const category = searchParams.get('category');
+  const categoryLabel = category ? SETUP_TYPE_LABELS[category] : undefined;
+
   const [challenge, setChallenge] = useState<ChallengePublic | null>(null);
   const [guess, setGuess] = useState<Outcome | null>(null);
   const [result, setResult] = useState<AnswerResult | null>(null);
@@ -101,7 +127,10 @@ export default function PracticePage() {
     setResult(null);
     setChallenge(null);
     try {
-      const res = await fetch('/api/challenge?mode=practice');
+      const url =
+        '/api/challenge?mode=practice' +
+        (category ? `&setupType=${encodeURIComponent(category)}` : '');
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as ChallengePublic;
       historyRef.current = [
@@ -116,7 +145,7 @@ export default function PracticePage() {
     } finally {
       setLoading(false);
     }
-  }, [loadReasoningFor]);
+  }, [loadReasoningFor, category]);
 
   useEffect(() => {
     void loadChallenge();
@@ -268,6 +297,14 @@ export default function PracticePage() {
 
   return (
     <div className="practice">
+      <div className="practice-context">
+        <span className="practice-context-label">Drilling</span>
+        <span className="practice-context-pill">{categoryLabel ?? 'Mixed'}</span>
+        <Link href="/problems" className="practice-context-change">
+          Change category
+        </Link>
+      </div>
+
       <Workbench
         left={<ChartView setup={setup} future={result?.future} revealed={revealed} />}
         right={right}

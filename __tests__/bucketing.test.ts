@@ -427,7 +427,8 @@ describe('No-leak invariant: toPublic() excludes sensitive fields', () => {
     const publicPayload = toPublic(challenge);
 
     expect(publicPayload).not.toHaveProperty('outcome');
-    expect(publicPayload.outcome).toBeUndefined();
+    // Type assertion to check runtime (outcome is absent from ChallengePublic).
+    expect((publicPayload as any).outcome).toBeUndefined();
   });
 
   it('does NOT include rawMove in the public payload', () => {

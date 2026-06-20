@@ -34,5 +34,5 @@ next-env.d.ts
 # pipeline raw downloads (committed OUTPUT is challenges.json / baseRates.json)
 /data/raw/
 
-# claude workflow scratch
+# claude workflow scratch (project specs/status now live in /reference, which is tracked)
 claudeworkflowtemplate

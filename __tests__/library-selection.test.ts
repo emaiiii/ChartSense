@@ -1,14 +1,14 @@
 // __tests__/library-selection.test.ts
 // Test suite for challenge selection and filtering functions in lib/library.ts
 // Covers: filterBySetupType, filterByCurated, getDrillChallenges,
-// getDailyChallenge, and getPracticeChallenge.
+// getCategoryCounts, and getPracticeChallenge.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   filterBySetupType,
   filterByCurated,
   getDrillChallenges,
-  getDailyChallenge,
+  getCategoryCounts,
   getPracticeChallenge,
 } from '@/lib/library';
 import type { Challenge, SetupType } from '@/lib/challenge';
@@ -169,60 +169,32 @@ describe('getDrillChallenges', () => {
   });
 });
 
-describe('getDailyChallenge', () => {
+describe('getCategoryCounts', () => {
   const challenges = [
     createMockChallenge('1', 'uptrend', true),
     createMockChallenge('2', 'downtrend', false),
-    createMockChallenge('3', 'range', true),
+    createMockChallenge('3', 'uptrend', true),
     createMockChallenge('4', 'breakout', false),
     createMockChallenge('5', 'uptrend', true),
   ];
 
-  it('returns a curated challenge deterministically for a date', () => {
-    const daily1 = getDailyChallenge(challenges, '2026-06-17');
-    const daily2 = getDailyChallenge(challenges, '2026-06-17');
-    expect(daily1).not.toBeNull();
-    expect(daily2).not.toBeNull();
-    expect(daily1?.id).toBe(daily2?.id);
-    expect(daily1?.curated).toBe(true);
+  it('counts challenges per setup type', () => {
+    const counts = getCategoryCounts(challenges);
+    expect(counts.uptrend).toBe(3);
+    expect(counts.downtrend).toBe(1);
+    expect(counts.breakout).toBe(1);
+    expect(counts.range).toBe(0);
   });
 
-  it('returns different challenges for different dates', () => {
-    const dates = ['2026-06-15', '2026-06-16', '2026-06-17', '2026-06-18', '2026-06-19'];
-    const ids = new Set(dates.map((d) => getDailyChallenge(challenges, d)?.id));
-    // Should have at least 2 distinct challenges across 5 days
-    expect(ids.size).toBeGreaterThan(1);
+  it('reports total as the full library size', () => {
+    expect(getCategoryCounts(challenges).total).toBe(5);
   });
 
-  it('only selects from curated challenges', () => {
-    const dates = Array.from({ length: 20 }, (_, i) => `2026-06-${String(i + 1).padStart(2, '0')}`);
-    const dailies = dates.map((d) => getDailyChallenge(challenges, d));
-    dailies.forEach((daily) => {
-      expect(daily?.curated).toBe(true);
-    });
-  });
-
-  it('returns null when no curated challenges exist', () => {
-    const notCurated = [
-      createMockChallenge('1', 'uptrend', false),
-      createMockChallenge('2', 'downtrend', false),
-    ];
-    const daily = getDailyChallenge(notCurated, '2026-06-17');
-    expect(daily).toBeNull();
-  });
-
-  it('handles empty input array', () => {
-    const daily = getDailyChallenge([], '2026-06-17');
-    expect(daily).toBeNull();
-  });
-
-  it('uses consistent hashing for date keys', () => {
-    // Same date should always produce same result
-    const results = Array.from({ length: 10 }, () =>
-      getDailyChallenge(challenges, '2026-12-25')
-    );
-    const uniqueIds = new Set(results.map((r) => r?.id));
-    expect(uniqueIds.size).toBe(1);
+  it('returns all-zero counts (total 0) for an empty library', () => {
+    const counts = getCategoryCounts([]);
+    expect(counts.total).toBe(0);
+    expect(counts.uptrend).toBe(0);
+    expect(counts.unclassified).toBe(0);
   });
 });
 
@@ -318,17 +290,5 @@ describe('integration: combining filters', () => {
     const drillUptrends = getDrillChallenges(challenges, 'uptrend', 10);
     expect(drillUptrends).toHaveLength(4); // 2 curated + 2 not curated
     expect(drillUptrends.every((c) => c.setupType === 'uptrend')).toBe(true);
-  });
-
-  it('daily mode only uses curated challenges', () => {
-    const dates = Array.from({ length: 30 }, (_, i) => `2026-06-${String(i + 1).padStart(2, '0')}`);
-    const dailies = dates.map((d) => getDailyChallenge(challenges, d));
-    const curatedIds = challenges.filter((c) => c.curated).map((c) => c.id);
-
-    dailies.forEach((daily) => {
-      if (daily) {
-        expect(curatedIds).toContain(daily.id);
-      }
-    });
   });
 });

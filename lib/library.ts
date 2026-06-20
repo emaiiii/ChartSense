@@ -82,17 +82,26 @@ export function getDrillChallenges(
 }
 
 /**
- * Get the daily challenge, filtered to curated challenges only.
- * Returns null if no curated challenges exist.
+ * Count available challenges per setup type across the given library, plus a
+ * `total`. Powers the Problems page category cards (each card shows how many
+ * charts back it). Setup types with no challenges are present with count 0.
  */
-export function getDailyChallenge(
-  challenges: Challenge[],
-  dateKey: string
-): Challenge | null {
-  const curated = filterByCurated(challenges, true);
-  if (curated.length === 0) return null;
+export function getCategoryCounts(
+  challenges: Challenge[]
+): Record<SetupType, number> & { total: number } {
+  const counts = {
+    uptrend: 0,
+    downtrend: 0,
+    range: 0,
+    breakout: 0,
+    failed_breakout: 0,
+    reversal: 0,
+    unclassified: 0,
+    total: challenges.length,
+  } as Record<SetupType, number> & { total: number };
 
-  return curated[dailyIndex(dateKey, curated.length)];
+  for (const c of challenges) counts[c.setupType]++;
+  return counts;
 }
 
 /**
@@ -111,13 +120,4 @@ export function getPracticeChallenge(
   // Use Math.random for truly random practice selection
   const randomIndex = Math.floor(Math.random() * filtered.length);
   return filtered[randomIndex];
-}
-
-/**
- * Deterministic daily pick: same dateKey -> same challenge for every user, all
- * day. Selection logic lives in lib/challenge.ts (dailyIndex) so it's shared.
- * @deprecated Use getDailyChallenge instead for curated-only selection.
- */
-export function pickDaily(dateKey: string): Challenge {
-  return LIBRARY[dailyIndex(dateKey, LIBRARY.length)];
 }

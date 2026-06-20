@@ -6,11 +6,11 @@
 
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { toPublic, utcDateKey } from '@/lib/challenge';
+import { toPublic } from '@/lib/challenge';
 import { isCorrect } from '@/lib/scoring';
-import { getLibrary, getById, getBaseRate, pickDaily } from '@/lib/library';
-import type { Outcome, AnswerResult } from '@/lib/challenge';
-import { OUTCOMES } from '@/lib/constants';
+import { getById, getBaseRate, getPracticeChallenge, getLibrary } from '@/lib/library';
+import type { Outcome, AnswerResult, SetupType } from '@/lib/challenge';
+import { OUTCOMES, SETUP_TYPE_LABELS } from '@/lib/constants';
 import { createServerClient, isSupabaseConfigured } from '@/lib/supabaseClient';
 import { recordAttempt } from '@/lib/stats';
 
@@ -18,17 +18,21 @@ function isOutcome(v: unknown): v is Outcome {
   return typeof v === 'string' && (OUTCOMES as readonly string[]).includes(v);
 }
 
-// GET /api/challenge?mode=daily|practice -> ChallengePublic (setup only).
-export async function GET(req: Request) {
-  const mode = new URL(req.url).searchParams.get('mode') ?? 'practice';
+function isSetupType(v: string | null): v is SetupType {
+  return v !== null && v in SETUP_TYPE_LABELS;
+}
 
-  const challenge =
-    mode === 'daily'
-      ? pickDaily(utcDateKey(new Date()))
-      : (() => {
-          const lib = getLibrary();
-          return lib[Math.floor(Math.random() * lib.length)];
-        })();
+// GET /api/challenge?mode=practice[&setupType=breakout] -> ChallengePublic
+// (setup only). An optional setupType drills a single category; omitted (or
+// unknown) draws randomly from the whole library.
+export async function GET(req: Request) {
+  const setupTypeParam = new URL(req.url).searchParams.get('setupType');
+  const setupType = isSetupType(setupTypeParam) ? setupTypeParam : undefined;
+
+  const challenge = getPracticeChallenge(getLibrary(), setupType);
+  if (!challenge) {
+    return NextResponse.json({ error: 'no challenge available' }, { status: 404 });
+  }
 
   // toPublic is the projection that guarantees no future/outcome/setupType leak.
   return NextResponse.json(toPublic(challenge));

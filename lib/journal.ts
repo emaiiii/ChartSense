@@ -1,7 +1,7 @@
 // lib/journal.ts
 // Option A storage: reasoning notes live PURELY in localStorage (no Supabase, no
-// server contract change). Mirrors the daily-history pattern in app/daily/page.tsx
-// (read-parse-guard / write-try-catch). Notes are captured client-side BEFORE the
+// server contract change), using the same read-parse-guard / write-try-catch
+// pattern as other localStorage access. Notes are captured client-side BEFORE the
 // answer, so saving never depends on the server's future/outcome (no-leak rule #1).
 //
 // Pure transforms here take `ts` from the caller — no Date.now/Math.random inside,
