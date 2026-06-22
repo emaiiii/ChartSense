@@ -69,6 +69,7 @@ export interface AnswerResult {
   why: string;
   anchor: number; // shown at reveal
   rawMove: number; // actual % move shown at reveal
+  score: number; // points earned for this guess (computeScore: +3/+2/0/-2)
 }
 
 // ---------------------------------------------------------------------------

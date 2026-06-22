@@ -1,17 +1,26 @@
 // __tests__/curation.test.ts
 // Tests for curation merge utility and API endpoints
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { mergeCuration, mergeCurations } from '@/lib/curation';
 import { GET as getCurations } from '@/app/api/curations/route';
 import { POST as postCurate } from '@/app/api/curate/route';
 import { GET as getChallenges } from '@/app/api/challenges/route';
+import seedCurations from '@/public/data/curations.json';
 import type { Challenge } from '@/lib/challenge';
 import type { Curation } from '@/lib/curation';
 
 const TEST_CURATIONS_PATH = path.join(process.cwd(), 'public', 'data', 'curations.json');
+
+// These suites write/delete the shared curations.json as a fixture. Restore the
+// committed curated seed afterwards so the working tree (and the daily pool that
+// depends on it) is left intact for build and the front-end.
+afterAll(async () => {
+  await fs.mkdir(path.dirname(TEST_CURATIONS_PATH), { recursive: true });
+  await fs.writeFile(TEST_CURATIONS_PATH, JSON.stringify(seedCurations, null, 2), 'utf-8');
+});
 
 // Sample challenge for testing
 const SAMPLE_CHALLENGE: Challenge = {

@@ -96,8 +96,19 @@ describe('POST /api/challenge', () => {
     expect(body).toHaveProperty('outcome', SAMPLE.outcome);
     expect(body).toHaveProperty('baseRate');
     expect(body).toHaveProperty('why');
+    // v1.4: AnswerResult now carries the earned score (computeScore).
+    expect(body).toHaveProperty('score');
+    expect(typeof body.score).toBe('number');
     // Guessing the true outcome must grade correct.
     expect(body.correct).toBe(true);
+  });
+
+  it('accepts a daily submission (mode=daily) and returns a score', async () => {
+    const res = await post({ id: SAMPLE.id, guess: SAMPLE.outcome, mode: 'daily', displayLabel: 'tester' });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveProperty('score');
+    expect([-2, 0, 2, 3]).toContain(body.score);
   });
 
   it('grades an incorrect guess as correct: false', async () => {

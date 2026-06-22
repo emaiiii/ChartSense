@@ -53,6 +53,7 @@ describe('RevealPanel', () => {
     why: 'Momentum continued past the cutoff.',
     anchor: 2.5,
     rawMove: 10.2,
+    score: 3,
   };
 
   it('shows the disclaimer, anchor, rawMove, verdict, and why after an answer', () => {

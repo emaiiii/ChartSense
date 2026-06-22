@@ -1,6 +1,6 @@
 # ChartSense — Project Status
 
-> Last updated: 2026-06-20 — v1.3 sprint (UI polish & branding)
+> Last updated: 2026-06-22 — v1.4 sprint (Daily challenge + anonymous Leaderboard)
 
 ---
 
@@ -12,9 +12,43 @@
 
 ---
 
-## Current Version: v1.3
+## Current Version: v1.4
 
-### What changed this sprint (2026-06-20) — UI polish & branding
+### What changed this sprint (2026-06-22) — Daily challenge + anonymous Leaderboard
+
+Reintroduces the **daily challenge** (removed in v1.2) and adds an **anonymous daily leaderboard** that surfaces at the post-reveal moment. Built **anonymous-first — no accounts this sprint** (accounts + persistent ranking are the next sprint); the goal is to deploy the retention loop fast and learn whether the daily drives return visits before investing in auth. The v1.1 prediction model, scoring, `toPublic()` no-leak chokepoint, and curation system are reused unchanged.
+
+| Area | Before (v1.3) | After (v1.4) |
+|------|---------------|--------------|
+| **Daily challenge** | Removed in v1.2 | **Restored** at `/daily` — one deterministic chart per UTC date, same for all users, rolls at midnight |
+| **Daily pool** | — | Drawn **only from the curated set** (`curated: true`). Re-activates the curation system, which previously gated nothing |
+| **Leaderboard** | — | **New** anonymous daily board: ranks today's players by score, resets each UTC day, surfaced immediately below the reveal ("You scored +3 — 209th of 1,023 today") |
+| **Identity** | — | None — submission, not identity. Optional arcade-style **ephemeral display name** at submit; own result tracked in `localStorage`. A stubbed "Save your rank — coming soon" placeholder marks the future accounts conversion point |
+| **Spoiler protection** | — | The board is **gated behind having answered today** (client-flow gate + server soft-check); its payload never carries answer fields |
+| **Storage** | — | Dual-backend store: **LocalStore active** (deterministic synthetic demo field, 400–1200 players/day, so the board is populated & testable with no Supabase); **SupabaseStore built but dormant** — flips on automatically when env is configured, zero caller changes |
+
+#### New / changed files
+
+| File | Purpose |
+|------|---------|
+| `lib/leaderboard.ts` | **NEW** `LeaderboardStore` interface + `LocalStore` (synthetic field) + dormant `SupabaseStore` + `getLeaderboardStore()` factory; the single no-leak chokepoint for board rows |
+| `app/api/leaderboard/route.ts` | **NEW** `GET` (spoiler-gated board) + `POST` (record a result) |
+| `app/daily/page.tsx` | **NEW (restored)** single deterministic daily; reasoning box + reveal + leaderboard surfacing + ephemeral name + "coming soon" stub |
+| `components/LeaderboardPanel.tsx` | **NEW** post-reveal rank surfacing (top entries + window around `you`), name entry, demo-board caption, conversion stub |
+| `lib/dailyState.ts` | **NEW** client `localStorage` answered-gate + completed-state restore (`chartsense:daily`) |
+| `public/data/curations.json` | **NEW** curation seed: 30 hand-picked `curated:true` ids across all 7 setup types (also fixes the previously-red curation tests) |
+| `__tests__/daily-leaderboard.test.ts` | **NEW** 18 tests: determinism, curated-only pool, daily/leaderboard no-leak, ranking + tie-break, spoiler gate, synthetic-field determinism |
+| `lib/challenge.ts` | Added `score: number` to `AnswerResult` |
+| `lib/library.ts` | Restored `getDailyChallenge(dateKey)` — merges curations, filters `curated:true`, picks via `dailyIndex` |
+| `app/api/challenge/route.ts` | Restored `mode=daily` GET branch; POST returns `score`, records a daily result; fixed stale error string |
+| `supabase/schema.sql` | Added dormant `daily_results` table + indexes + RLS (insert open; select exposes only board-safe columns) |
+| `components/HeaderNav.tsx` | Restored the **Daily** nav link (first entry) |
+| `app/globals.css` | Daily/leaderboard styles + compact daily intro header |
+| `vitest.config.ts` | `fileParallelism: false` — fixes a shared-fixture race between the curation and daily suites |
+
+> **Daily UI also gained** a compact intro header (eyebrow + "Today's chart" + description, mirroring the Problems page) and the "Explain your reasoning" note box (spec §5), wired like the practice workbench (captured pre-answer, saved to the journal, restored on reload).
+
+### v1.3 — UI polish & branding (2026-06-20)
 
 A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipeline changes** — purely presentation.
 
@@ -77,6 +111,14 @@ A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipe
 │                     AnswerResult { outcome, future,         │
 │                       anchor, rawMove, baseRate, score }    │
 │                                                             │
+│  /daily ──→ GET /api/challenge?mode=daily (curated, no leak)│
+│      │            ↓                                         │
+│   answer ──→ POST /api/challenge {mode:daily} ──→ Reveal    │
+│                            ↓ (records anon result)          │
+│   GET /api/leaderboard?answered=1 ──→ rank surfacing        │
+│        (spoiler-gated; LocalStore synthetic field active,   │
+│         SupabaseStore dormant until env is set)             │
+│                                                             │
 │  /admin/curate ────→ GET/POST /api/curate                  │
 │                            ↓                                │
 │                     curations.json (overlay)                │
@@ -93,7 +135,9 @@ A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipe
 | `lib/constants.ts` | BUCKET_BAND_PERCENT, FUTURE_WINDOW, labels |
 | `lib/categories.ts` | **NEW** Category catalog (7 setup types + Mixed): order, copy, hrefs |
 | `lib/scoring.ts` | computeScore(), isCorrect(), streak logic |
-| `lib/library.ts` | Selection: getPracticeChallenge, getDrillChallenges, **getCategoryCounts** (daily fns removed) |
+| `lib/library.ts` | Selection: getPracticeChallenge, getDrillChallenges, getCategoryCounts, **getDailyChallenge** (restored — curated pool) |
+| `lib/leaderboard.ts` | **NEW** LeaderboardStore + LocalStore (synthetic field) + dormant SupabaseStore + factory |
+| `lib/dailyState.ts` | **NEW** client localStorage answered-gate + completed-state restore |
 | `lib/curation.ts` | Curation types and merge utilities |
 | `pipeline/build.ts` | Normalization, bucketing, anchor computation |
 | `public/data/curations.json` | Curation overlay (separate from pipeline) |
@@ -115,26 +159,27 @@ A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipe
 | Route | Purpose |
 |-------|---------|
 | `/` | Landing page (redesigned, trading-terminal aesthetic) |
-| `/problems` | **NEW** Category picker — entry point into practice |
+| `/daily` | **Restored (v1.4)** — one deterministic curated chart per UTC date + post-reveal leaderboard |
+| `/problems` | Category picker — entry point into practice |
 | `/practice` | Practice mode; `?category=<setupType>` drills one type, else Mixed |
 | `/journal` | View past attempts |
 | `/login` | Magic link auth (requires Supabase) |
 | `/admin/curate` | Curation admin UI |
 
-> `/daily` has been **removed**.
-
 ### API Endpoints
 
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
-| `/api/challenge` | GET | Get challenge (setup only, no leak). Optional `?setupType=` filter; unknown/absent = full library |
-| `/api/challenge` | POST | Submit prediction, get reveal |
+| `/api/challenge` | GET | Get challenge (setup only, no leak). `?setupType=` drills a category; `?mode=daily` serves the curated daily; absent = full library |
+| `/api/challenge` | POST | Submit prediction, get reveal (incl. `score`); `{mode:"daily"}` also records an anonymous board result |
+| `/api/leaderboard` | GET | **NEW** Spoiler-gated daily board: `{ board:[{rank,displayLabel,score}], totalPlayers, you? }`. Returns 403 before answering; never carries answer fields |
+| `/api/leaderboard` | POST | **NEW** Record an anonymous daily result |
 | `/api/challenges` | GET | List challenges with filters |
 | `/api/curate` | POST | Save curation decision |
 | `/api/curations` | GET | Get all curations |
 | `/api/share` | GET | Generate share card image |
 
-> The `mode=daily` GET branch has been **removed**.
+> The `mode=daily` GET branch has been **restored** (v1.4).
 
 ---
 
@@ -175,28 +220,35 @@ Scoring: +3 exact "very" tier · +2 exact inner tier · 0 adjacent · −2 oppos
 - `pipeline/challenges.json` — pipeline output (read-only)
 - `public/data/curations.json` — manual overrides, merged at runtime via `mergeCuration()`
 - Admin UI at `/admin/curate` (view full reveal, filter, confirm/override/skip)
-- **Note:** with Daily removed, curation no longer gates any user-facing selection. It remains available as a quality tool; practice/drill modes draw from all challenges (curated + uncurated).
+- **Re-activated in v1.4:** the **daily challenge draws only from the curated set** (`curated: true`). 30 ids are seeded as curated in `curations.json` (merged at runtime). Practice/drill modes still draw from all challenges; only the daily is gated on curation.
 
 ---
 
 ## Test Coverage
 
-**191 tests passing, 1 skipped** (11 files) as of 2026-06-19.
+**210 tests passing, 1 skipped** (12 files) as of 2026-06-22.
 
 | Test File | Focus |
 |-----------|-------|
 | bucketing.test.ts | Normalization, bucketing logic, no-leak |
 | scoring.test.ts | computeScore, isCorrect, streaks |
-| library-selection.test.ts | Filters, drill mode, **getCategoryCounts**, practice selection |
+| library-selection.test.ts | Filters, drill mode, getCategoryCounts, practice selection |
+| **daily-leaderboard.test.ts** | **NEW** Daily determinism, curated-only pool, daily/leaderboard no-leak, ranking + tie-break, spoiler gate, synthetic-field determinism |
 | curation.test.ts | Merge utilities, API endpoints |
-| api.test.ts | API routes incl. `setupType` filtering + no-leak |
+| api.test.ts | API routes incl. `setupType` filtering, `mode=daily`, `score`, no-leak |
 | components / workbench-components / stats / journal / share / pipeline build | UI + logic |
 
-> The former `daily.test.ts` and the `getDailyChallenge` suite were removed with the feature.
+> `vitest.config.ts` sets `fileParallelism: false` to avoid a shared-fixture (`curations.json`) race between the curation and daily suites. The curation suite (previously red — missing `curations.json`) is green again now that the seed file is committed.
 
 ---
 
 ## Verification
+
+**v1.4 (Daily + Leaderboard, 2026-06-22):**
+- ✅ `npm run typecheck` — clean.
+- ✅ `npm test` — **210 passing / 1 skipped** (12 files), stable across repeated runs.
+- ✅ `npm run build` — succeeds; `/daily` + `/api/leaderboard` registered.
+- ✅ QA acceptance gate — all §10 criteria pass; no-leak / spoiler-gate / determinism / curated-pool probes clean.
 
 **v1.3 (UI polish, 2026-06-20):**
 - ✅ `npm run typecheck` — clean.
@@ -224,17 +276,18 @@ npm run build
 
 ## Current State
 
-- **Pipeline**: 784 challenges across 7 setup types.
-- **Flow**: Landing → Problems → Practice is live and fully functional (anonymous works; Supabase optional for persistence).
-- **UI**: v1.3 branding (logo), refined sticky header, 3-column Problems grid, and the practice-library sidebar are in place.
+- **Pipeline**: 784 challenges across 7 setup types (30 seeded `curated: true`).
+- **Flow**: Landing → Problems → Practice **and** Landing → Daily → Reveal → Leaderboard are live and fully functional (all anonymous; Supabase optional).
+- **Leaderboard**: running in **local-only mode** (deterministic synthetic demo field) — fully testable now; upgrades to a real cross-user board automatically once Supabase env is set, with no code changes.
+- **UI**: v1.3 branding + v1.4 daily/leaderboard surfaces in place.
+- **Branch**: work is on `v1.4-daily-leaderboard` (not yet merged to `main`).
 
 ---
 
 ## Next Steps
 
-1. **Commit** this sprint's work.
-2. **Docs**: sync `README.md` (still describes the old 3-way model and Daily flow).
-3. **Visual QA**: run the app and eyeball landing + problems on desktop/mobile.
-4. **Decide** the future of curation now that Daily is gone (keep as quality tool, or repurpose to feature/sort categories).
-5. **Deploy** to Vercel.
-6. **Future (v2)**: multi-timeframe, volatility-scaled bands, leaderboards.
+1. **Deploy** to Vercel (local-leaderboard mode) and watch whether the daily drives return visits.
+2. **Docs**: sync `README.md` (still describes the old 3-way model; predates Daily's return).
+3. **Next sprint — Accounts & persistent ranking** (spec §11): real auth, persistent identity on the board, streaks, and turning the "save your rank — coming soon" stub into a functional conversion. Connecting Supabase activates the dormant `SupabaseStore` + `daily_results` table.
+4. **Harden** the (intentionally soft) anonymous spoiler gate with a signed answer token once accounts exist.
+5. **Future (v2)**: multi-timeframe, volatility-scaled bands, secondary boards.
