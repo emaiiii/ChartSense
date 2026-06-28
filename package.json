@@ -19,6 +19,7 @@
     "fflate": "^0.8.3",
     "lightweight-charts": "^4.2.1",
     "next": "^15.1.6",
+    "posthog-js": "^1.395.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

@@ -7,6 +7,7 @@
 import type { Metadata } from 'next';
 import CategoryGrid from '@/components/CategoryGrid';
 import LibrarySidebar from '@/components/LibrarySidebar';
+import TrackView from '@/components/TrackView';
 import { CATEGORY_META, categoryHref, type CategoryCardData } from '@/lib/categories';
 import { getCategoryCounts, getLibrary } from '@/lib/library';
 
@@ -26,6 +27,7 @@ export default function ProblemsPage() {
 
   return (
     <div className="problems-page">
+      <TrackView event="problems_viewed" />
       <div className="library-layout">
         <LibrarySidebar categories={categories} />
 
