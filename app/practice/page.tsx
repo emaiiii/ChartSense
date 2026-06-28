@@ -23,10 +23,12 @@ import ShareButton from '@/components/ShareButton';
 import Workbench from '@/components/Workbench';
 import ProblemNav from '@/components/ProblemNav';
 import ReasoningBox from '@/components/ReasoningBox';
+import OnboardingOverlay from '@/components/OnboardingOverlay';
 import { EMPTY_STATS, applyAttempt, computeStats } from '@/lib/scoring';
 import { getSupabaseBrowserClient } from '@/lib/supabaseClient';
 import { loadAttempts } from '@/lib/stats';
 import { upsertEntry, getEntry, enrichEntryWithVerdict } from '@/lib/journal';
+import { capture } from '@/lib/analytics';
 import type { ChallengePublic, Outcome, AnswerResult } from '@/lib/challenge';
 
 // ChartView touches the canvas/DOM and must be client-only; load it without SSR.
@@ -78,6 +80,10 @@ function PracticeWorkbench() {
   }
   const historyRef = useRef<Seen[]>([]);
   const [cursor, setCursor] = useState(-1); // index into historyRef.current
+
+  // When the active challenge was first shown — used to derive time-to-answer
+  // for the prediction_submitted event. Reset each time a NEW challenge loads.
+  const shownAtRef = useRef<number | null>(null);
 
   // Signed-in user id, or null when anonymous / Supabase unconfigured. When set,
   // stats are derived from the `attempts` table (computeStats); when null we keep
@@ -140,6 +146,10 @@ function PracticeWorkbench() {
       setCursor(historyRef.current.length - 1);
       setChallenge(data);
       loadReasoningFor(data.id);
+      // Funnel: a fresh challenge was shown. NO setupType/future/outcome — the
+      // public payload doesn't carry them, and we only tag the chosen category.
+      shownAtRef.current = Date.now();
+      capture('challenge_viewed', { category: category ?? 'mixed' });
     } catch {
       setError('Could not load a challenge. Try again.');
     } finally {
@@ -174,6 +184,8 @@ function PracticeWorkbench() {
   // Next: re-show the next already-seen problem if we're browsing back, else
   // fetch a brand-new challenge.
   const handleNext = useCallback(() => {
+    // Depth-of-session signal: how many challenges this session has surfaced.
+    capture('next_challenge', { session_depth: historyRef.current.length });
     if (cursor < historyRef.current.length - 1) {
       goTo(cursor + 1);
     } else {
@@ -188,6 +200,13 @@ function PracticeWorkbench() {
   async function handlePredict(g: Outcome) {
     if (!challenge || result) return;
     setGuess(g);
+    // Funnel: submission. Fired BEFORE we have the server result, so it can only
+    // carry the user's own chosen bucket + category + time-to-answer (no leak).
+    capture('prediction_submitted', {
+      bucket: g,
+      category: category ?? 'mixed',
+      time_to_answer_ms: shownAtRef.current ? Date.now() - shownAtRef.current : null,
+    });
     try {
       const res = await fetch('/api/challenge', {
         method: 'POST',
@@ -197,6 +216,14 @@ function PracticeWorkbench() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const answer = (await res.json()) as AnswerResult;
       setResult(answer);
+      // Funnel: reveal. Post-answer, so outcome-derived data is allowed here —
+      // chosen vs actual bucket + correctness drive the accuracy/learning view.
+      capture('reveal_viewed', {
+        correct: answer.correct,
+        chosen_bucket: g,
+        actual_bucket: answer.outcome,
+        category: category ?? 'mixed',
+      });
       // Record the answer on the active history slot so nav restores it.
       const slot = historyRef.current[cursor];
       if (slot) {
@@ -236,6 +263,7 @@ function PracticeWorkbench() {
   }
 
   const setup = challenge?.timeframes[challenge.baseTimeframe]?.setup ?? [];
+  const benchmark = challenge?.benchmark;
   const revealed = result !== null;
 
   const right = (
@@ -262,7 +290,7 @@ function PracticeWorkbench() {
       ) : (
         <>
           {!revealed ? (
-            <PredictControls onPredict={handlePredict} disabled={revealed} />
+            <PredictControls onPredict={handlePredict} disabled={revealed} benchmark={benchmark} />
           ) : (
             <button type="button" className="next-btn" onClick={handleNext}>
               Next
@@ -297,6 +325,7 @@ function PracticeWorkbench() {
 
   return (
     <div className="practice">
+      <OnboardingOverlay />
       <div className="practice-context">
         <span className="practice-context-label">Drilling</span>
         <span className="practice-context-pill">{categoryLabel ?? 'Mixed'}</span>
@@ -306,7 +335,7 @@ function PracticeWorkbench() {
       </div>
 
       <Workbench
-        left={<ChartView setup={setup} future={result?.future} revealed={revealed} />}
+        left={<ChartView setup={setup} future={result?.future} revealed={revealed} benchmark={benchmark} />}
         right={right}
       />
     </div>

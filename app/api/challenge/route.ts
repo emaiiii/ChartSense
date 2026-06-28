@@ -6,11 +6,11 @@
 
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { toPublic } from '@/lib/challenge';
+import { toPublic, buildBenchmark } from '@/lib/challenge';
 import { isCorrect } from '@/lib/scoring';
 import { getById, getBaseRate, getPracticeChallenge, getLibrary } from '@/lib/library';
 import type { Outcome, AnswerResult, SetupType } from '@/lib/challenge';
-import { OUTCOMES, SETUP_TYPE_LABELS } from '@/lib/constants';
+import { OUTCOMES, SETUP_TYPE_LABELS, FUTURE_WINDOW } from '@/lib/constants';
 import { createServerClient, isSupabaseConfigured } from '@/lib/supabaseClient';
 import { recordAttempt } from '@/lib/stats';
 
@@ -34,8 +34,14 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'no challenge available' }, { status: 404 });
   }
 
+  // The pre-answer benchmark is built from the setup type's AGGREGATE base rate
+  // (median + quartile thresholds), not from this challenge's future. It lets
+  // the UI show "typical move" before betting WITHOUT revealing the setupType
+  // label, the future, or this challenge's outcome.
+  const benchmark = buildBenchmark(getBaseRate(challenge.setupType), FUTURE_WINDOW);
+
   // toPublic is the projection that guarantees no future/outcome/setupType leak.
-  return NextResponse.json(toPublic(challenge));
+  return NextResponse.json(toPublic(challenge, benchmark));
 }
 
 // POST /api/challenge { id, guess } -> AnswerResult (the only future/outcome path).
@@ -49,7 +55,7 @@ export async function POST(req: Request) {
 
   if (!isOutcome(guess)) {
     return NextResponse.json(
-      { error: 'guess must be one of up | sideways | down' },
+      { error: 'guess must be one of very_under | under | over | very_over' },
       { status: 400 },
     );
   }

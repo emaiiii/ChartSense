@@ -40,15 +40,56 @@ describe('GET /api/challenge', () => {
     expect(series.setup.length).toBeGreaterThan(0);
 
     // The leak guarantee: none of these keys appear anywhere in the structure,
-    // including inside the per-timeframe series.
+    // including inside the per-timeframe series. rawMove/anchor are this
+    // challenge's own move and must also never appear pre-answer.
     const keys = allKeys(body);
     expect(keys.has('future')).toBe(false);
     expect(keys.has('outcome')).toBe(false);
     expect(keys.has('setupType')).toBe(false);
+    expect(keys.has('rawMove')).toBe(false);
+    expect(keys.has('anchor')).toBe(false);
 
     // And explicitly: the series object has setup but not future.
     expect(series).toHaveProperty('setup');
     expect(series).not.toHaveProperty('future');
+
+    // Gate 3: the pre-answer benchmark IS exposed — but only as AGGREGATE stats
+    // for the (hidden) setup type. It must be a 4-bucket distribution (each bar
+    // ≈25%), which is a property of the aggregate, NOT a one-hot single outcome.
+    expect(body.benchmark).toBeDefined();
+    expect(typeof body.benchmark.median).toBe('number');
+    expect(typeof body.benchmark.q1).toBe('number');
+    expect(typeof body.benchmark.q3).toBe('number');
+    const f = body.benchmark.freq;
+    const fracs = [f.very_under, f.under, f.over, f.very_over];
+    for (const x of fracs) expect(x).toBeGreaterThan(0.15); // ≈0.25, never 0/1
+    expect(fracs.reduce((a: number, b: number) => a + b, 0)).toBeCloseTo(1, 1);
+  });
+
+  it('the exposed benchmark does NOT encode this challenge\'s actual rawMove/outcome', async () => {
+    // GET a challenge, read its benchmark, then POST to reveal its true move.
+    const getRes = await GET(new Request('http://localhost/api/challenge?mode=practice'));
+    const pub = await getRes.json();
+    const benchmark = pub.benchmark;
+
+    const postRes = await POST(
+      new Request('http://localhost/api/challenge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: pub.id, guess: 'over' }),
+      }),
+    );
+    const answer = await postRes.json();
+
+    // The benchmark median is the setup-type MEDIAN (typical move), not this
+    // challenge's own move — so it must not equal the revealed rawMove, and the
+    // benchmark thresholds must match the post-answer baseRate quartiles
+    // (proving the benchmark is the same aggregate, computed independently).
+    expect(benchmark.median).not.toBe(answer.rawMove);
+    expect(benchmark.median).toBe(answer.baseRate.q2);
+    expect(benchmark.q1).toBe(answer.baseRate.q1);
+    expect(benchmark.q3).toBe(answer.baseRate.q3);
+    expect(benchmark.freq).toEqual(answer.baseRate.freq);
   });
 
   it('a setupType filter still returns a setup-only payload with no leak', async () => {

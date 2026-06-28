@@ -9,19 +9,23 @@
 import { useEffect, useRef } from 'react';
 import {
   createChart,
+  LineStyle,
   type IChartApi,
   type ISeriesApi,
+  type IPriceLine,
   type CandlestickData,
   type UTCTimestamp,
   type SeriesMarker,
   type Time,
 } from 'lightweight-charts';
-import type { Candle } from '@/lib/challenge';
+import { NORMALIZE_BASE } from '@/lib/constants';
+import type { Candle, Benchmark } from '@/lib/challenge';
 
 interface ChartViewProps {
   setup: Candle[];
   future?: Candle[];
   revealed?: boolean;
+  benchmark?: Benchmark;
 }
 
 // Our Candle uses a bare integer relative index `t`. lightweight-charts v4 wants
@@ -43,10 +47,11 @@ function toChartData(candle: Candle): CandlestickData<Time> {
 const REVEAL_BATCH = 2;
 const REVEAL_INTERVAL_MS = 90;
 
-export default function ChartView({ setup, future, revealed }: ChartViewProps) {
+export default function ChartView({ setup, future, revealed, benchmark }: ChartViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const benchmarkLineRef = useRef<IPriceLine | null>(null);
   const revealTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   // Guards the reveal animation so it runs exactly once per challenge, even if
   // the parent passes a fresh `future` array reference on re-render (the API
@@ -119,6 +124,30 @@ export default function ChartView({ setup, future, revealed }: ChartViewProps) {
       seriesRef.current = null;
     };
   }, [setup]);
+
+  // Benchmark reference line: a dashed horizontal line at the "typical" (median)
+  // move target for the hidden setup type, so the player can SEE what they're
+  // betting against before answering. The cutoff close is normalized to
+  // NORMALIZE_BASE, so the target price = base * (1 + median%/100). Re-runs when
+  // a new challenge (setup) loads or the benchmark changes.
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+    if (benchmarkLineRef.current) {
+      series.removePriceLine(benchmarkLineRef.current);
+      benchmarkLineRef.current = null;
+    }
+    if (!benchmark) return;
+    const target = NORMALIZE_BASE * (1 + benchmark.median / 100);
+    benchmarkLineRef.current = series.createPriceLine({
+      price: target,
+      color: '#8b949e',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: `typical ${benchmark.median >= 0 ? '+' : ''}${benchmark.median.toFixed(2)}%`,
+    });
+  }, [benchmark, setup]);
 
   // Reveal animation: when revealed flips true (and future exists), draw the
   // cutoff marker and stream future candles onto the series a batch at a time.
