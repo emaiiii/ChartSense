@@ -39,24 +39,53 @@ export interface Challenge {
   why: string; // short generated/templated explanation
   curated: boolean; // whether this challenge has been manually verified
   rawMove: number; // the raw % move from cutoff to end of future window
-  anchor: number; // the expected % move for this setupType
+  anchor: number; // the "typical" move for this setupType (= median / Q2)
 }
 
-// What the browser receives BEFORE answering — no future, no outcome.
+// Per-bucket historical frequencies for a setup type. Each ≈ 0.25 because the
+// buckets ARE the quartiles of that setup's real move distribution.
+export interface BucketFreq {
+  very_under: number;
+  under: number;
+  over: number;
+  very_over: number;
+}
+
+/**
+ * The benchmark shown to the player BEFORE they answer (rule #1 safe). It is a
+ * HISTORICAL AGGREGATE over the setup type — the typical (median) move and the
+ * quartile thresholds — NOT this challenge's actual move. Crucially it carries
+ * NO setupType label, NO future, and NO outcome: just anonymized numbers, so it
+ * cannot reveal what THIS chart does or which named pattern it is.
+ */
+export interface Benchmark {
+  window: number; // how many future candles the move is measured over
+  median: number; // typical move % for this setup (= Q2)
+  q1: number; // 25th percentile move %
+  q3: number; // 75th percentile move %
+  freq: BucketFreq; // ≈25% each, by construction
+}
+
+// What the browser receives BEFORE answering — no future, no outcome,
+// no setupType label. The benchmark (aggregate stats) is allowed.
 export interface ChallengePublic {
   id: string;
   baseTimeframe: string;
   timeframes: { [tf: string]: { setup: Candle[] } };
+  benchmark?: Benchmark; // historical aggregate for the (hidden) setup type
   setupType?: never; // withheld pre-answer
 }
 
-// Base rates computed across the whole library per setupType.
+// Base rates computed across the whole library per setupType. The four buckets
+// are quartiles of the setup's real rawMove distribution, so `freq` is ≈25%
+// each and the q1/q2/q3 thresholds define the buckets.
 export interface BaseRate {
-  up: number;
-  sideways: number;
-  down: number;
   n: number;
-  anchor: number; // the per-setupType historical average move
+  anchor: number; // typical move = median (Q2)
+  q1: number; // quartile thresholds of rawMove for this setup type
+  q2: number;
+  q3: number;
+  freq: BucketFreq; // per-bucket historical frequency (≈0.25 each)
 }
 export type BaseRates = { [setupType in SetupType]?: BaseRate };
 
@@ -80,16 +109,37 @@ export interface AnswerResult {
  * This is the single chokepoint that guarantees rule #1 (no future/outcome
  * leaks to the client). Both the local-import path and the API route MUST
  * use this — never hand-roll the projection.
+ *
+ * `benchmark` is an OPTIONAL aggregate-stats object for the challenge's setup
+ * type (median + quartile thresholds). It is computed from the per-setupType
+ * base rates, NOT from this challenge's own future, so passing it through here
+ * cannot leak the answer: it carries no setupType label, no future, no outcome.
  */
-export function toPublic(c: Challenge): ChallengePublic {
+export function toPublic(c: Challenge, benchmark?: Benchmark): ChallengePublic {
   const timeframes: ChallengePublic['timeframes'] = {};
   for (const [tf, series] of Object.entries(c.timeframes)) {
     timeframes[tf] = { setup: series.setup };
   }
-  return {
+  const out: ChallengePublic = {
     id: c.id,
     baseTimeframe: c.baseTimeframe,
     timeframes,
+  };
+  if (benchmark) out.benchmark = benchmark;
+  return out;
+}
+
+/**
+ * Build the pre-answer Benchmark from a setup type's BaseRate. Pure projection
+ * of aggregate stats — independent of any single challenge's outcome.
+ */
+export function buildBenchmark(rate: BaseRate, window: number): Benchmark {
+  return {
+    window,
+    median: rate.q2,
+    q1: rate.q1,
+    q3: rate.q3,
+    freq: rate.freq,
   };
 }
 

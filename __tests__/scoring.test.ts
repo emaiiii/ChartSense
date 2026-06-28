@@ -11,6 +11,7 @@ import {
   SCORE_EXACT_VERY,
   SCORE_EXACT_INNER,
   SCORE_ADJACENT,
+  SCORE_FAR,
   SCORE_OPPOSITE_EXTREME,
   EMPTY_STATS,
   type Attempt,
@@ -52,32 +53,34 @@ describe('computeScore', () => {
     });
   });
 
-  describe('adjacent buckets', () => {
-    it('scores SCORE_ADJACENT (0) for very_under vs under', () => {
+  describe('adjacent buckets (distance 1 -> partial credit)', () => {
+    it('scores SCORE_ADJACENT (1) for very_under vs under', () => {
       expect(computeScore('very_under', 'under')).toBe(SCORE_ADJACENT);
       expect(computeScore('under', 'very_under')).toBe(SCORE_ADJACENT);
+      expect(computeScore('very_under', 'under')).toBe(1);
     });
 
-    it('scores SCORE_ADJACENT (0) for under vs over', () => {
+    it('scores SCORE_ADJACENT (1) for under vs over', () => {
       expect(computeScore('under', 'over')).toBe(SCORE_ADJACENT);
       expect(computeScore('over', 'under')).toBe(SCORE_ADJACENT);
     });
 
-    it('scores SCORE_ADJACENT (0) for over vs very_over', () => {
+    it('scores SCORE_ADJACENT (1) for over vs very_over', () => {
       expect(computeScore('over', 'very_over')).toBe(SCORE_ADJACENT);
       expect(computeScore('very_over', 'over')).toBe(SCORE_ADJACENT);
     });
   });
 
-  describe('other mismatches (one step apart)', () => {
-    it('scores SCORE_ADJACENT (0) for very_under vs over', () => {
-      expect(computeScore('very_under', 'over')).toBe(SCORE_ADJACENT);
-      expect(computeScore('over', 'very_under')).toBe(SCORE_ADJACENT);
+  describe('two buckets apart (distance 2 -> no credit)', () => {
+    it('scores SCORE_FAR (0) for very_under vs over', () => {
+      expect(computeScore('very_under', 'over')).toBe(SCORE_FAR);
+      expect(computeScore('over', 'very_under')).toBe(SCORE_FAR);
+      expect(computeScore('very_under', 'over')).toBe(0);
     });
 
-    it('scores SCORE_ADJACENT (0) for under vs very_over', () => {
-      expect(computeScore('under', 'very_over')).toBe(SCORE_ADJACENT);
-      expect(computeScore('very_over', 'under')).toBe(SCORE_ADJACENT);
+    it('scores SCORE_FAR (0) for under vs very_over', () => {
+      expect(computeScore('under', 'very_over')).toBe(SCORE_FAR);
+      expect(computeScore('very_over', 'under')).toBe(SCORE_FAR);
     });
   });
 
@@ -93,15 +96,15 @@ describe('computeScore', () => {
         'over->over': 2,
         'very_over->very_over': 3,
 
-        // Adjacent (1 step)
-        'very_under->under': 0,
-        'under->very_under': 0,
-        'under->over': 0,
-        'over->under': 0,
-        'over->very_over': 0,
-        'very_over->over': 0,
+        // Adjacent (1 step apart) -> partial credit
+        'very_under->under': 1,
+        'under->very_under': 1,
+        'under->over': 1,
+        'over->under': 1,
+        'over->very_over': 1,
+        'very_over->over': 1,
 
-        // Two steps apart (not opposite extremes)
+        // Two steps apart (not opposite extremes) -> no credit
         'very_under->over': 0,
         'over->very_under': 0,
         'under->very_over': 0,
@@ -310,13 +313,15 @@ describe('scoring constants', () => {
   it('exports correct constant values', () => {
     expect(SCORE_EXACT_VERY).toBe(3);
     expect(SCORE_EXACT_INNER).toBe(2);
-    expect(SCORE_ADJACENT).toBe(0);
+    expect(SCORE_ADJACENT).toBe(1);
+    expect(SCORE_FAR).toBe(0);
     expect(SCORE_OPPOSITE_EXTREME).toBe(-2);
   });
 
   it('maintains expected score ordering', () => {
     expect(SCORE_EXACT_VERY).toBeGreaterThan(SCORE_EXACT_INNER);
     expect(SCORE_EXACT_INNER).toBeGreaterThan(SCORE_ADJACENT);
-    expect(SCORE_ADJACENT).toBeGreaterThan(SCORE_OPPOSITE_EXTREME);
+    expect(SCORE_ADJACENT).toBeGreaterThan(SCORE_FAR);
+    expect(SCORE_FAR).toBeGreaterThan(SCORE_OPPOSITE_EXTREME);
   });
 });

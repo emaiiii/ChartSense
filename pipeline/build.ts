@@ -43,12 +43,12 @@ import {
   FUTURE_WINDOW,
   WINDOW_SIZE,
   WINDOW_STRIDE,
-  OUTCOME_THRESHOLD,
   NORMALIZE_BASE,
   MIN_CHALLENGES,
   RANGE_BAND,
   TREND_SLOPE,
-  BUCKET_BAND_PERCENT,
+  BREAKOUT_MARGIN,
+  REVERSAL_SLOPE,
 } from '../lib/constants';
 
 // ---------------------------------------------------------------------------
@@ -300,21 +300,45 @@ export function computeRawMove(setup: Candle[], future: Candle[]): number {
   return ((end - cutoff) / cutoff) * 100; // percentage move
 }
 
+/** Quartile thresholds of a setup type's rawMove distribution. */
+export interface Quartiles {
+  q1: number; // 25th percentile
+  q2: number; // 50th percentile (median = "typical move")
+  q3: number; // 75th percentile
+}
+
 /**
- * Label the outcome from the normalized closes using the 4-bucket system.
- * Compares rawMove to anchor +/- BUCKET_BAND_PERCENT (7%).
- *   < anchor - 7  -> 'very_under'
- *   < anchor      -> 'under'
- *   < anchor + 7  -> 'over'
- *   >= anchor + 7 -> 'very_over'
+ * Label the outcome by QUARTILE of the setup type's real rawMove distribution
+ * (Gate 3 — replaces the old fixed ±7% band). Buckets keep their keys but now
+ * mean "which quartile of real historical moves for this setup":
+ *   rawMove <  q1  -> 'very_under'  (bottom 25%)
+ *   q1 <= m <  q2  -> 'under'       (25–50%)
+ *   q2 <= m <  q3  -> 'over'        (50–75%)
+ *   rawMove >= q3  -> 'very_over'   (top 25%)
+ * By construction each bucket holds ≈25% of that setup's history.
  * Pure — exported for tests.
  */
-export function labelOutcome(rawMove: number, anchor: number): Outcome {
-  const band = BUCKET_BAND_PERCENT;
-  if (rawMove < anchor - band) return 'very_under';
-  if (rawMove < anchor) return 'under';
-  if (rawMove < anchor + band) return 'over';
+export function labelOutcome(rawMove: number, q: Quartiles): Outcome {
+  if (rawMove < q.q1) return 'very_under';
+  if (rawMove < q.q2) return 'under';
+  if (rawMove < q.q3) return 'over';
   return 'very_over';
+}
+
+/**
+ * Linear-interpolation quantile of an already-SORTED ascending array.
+ * p in [0,1]. Returns 0 for an empty array (degenerate setup type).
+ */
+export function quantileSorted(sorted: number[], p: number): number {
+  const n = sorted.length;
+  if (n === 0) return 0;
+  if (n === 1) return sorted[0];
+  const idx = p * (n - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo];
+  const frac = idx - lo;
+  return sorted[lo] * (1 - frac) + sorted[hi] * frac;
 }
 
 // ===========================================================================
@@ -378,11 +402,16 @@ export function classify(setup: Candle[]): SetupType {
   }
 
   // ---- 2. breakout: final close decisively beyond the prior range ----
-  if (last > priorHigh * (1 + RANGE_BAND)) return 'breakout';
-  if (last < priorLow * (1 - RANGE_BAND)) return 'breakout';
+  // Gate 3: uses the dedicated BREAKOUT_MARGIN (1.5%) rather than the wider
+  // RANGE_BAND, so genuine real-data breakouts that pushed only a little past
+  // the prior range are captured instead of falling through to trend/unclassified.
+  if (last > priorHigh * (1 + BREAKOUT_MARGIN)) return 'breakout';
+  if (last < priorLow * (1 - BREAKOUT_MARGIN)) return 'breakout';
 
   // ---- 3. reversal: halves trend in opposite directions, both non-trivial ----
-  const REV = TREND_SLOPE; // reuse the trend threshold for "non-trivial"
+  // Gate 3: REVERSAL_SLOPE (2.5%) is lower than TREND_SLOPE so more real turns
+  // qualify as reversals.
+  const REV = REVERSAL_SLOPE;
   if (
     Math.abs(firstHalfNet) >= REV &&
     Math.abs(secondHalfNet) >= REV &&
@@ -428,10 +457,10 @@ const SETUP_PHRASE: Record<SetupType, string> = {
 };
 
 const OUTCOME_PHRASE: Record<Outcome, string> = {
-  very_over: 'price moved significantly above the expected level',
-  over: 'price moved moderately above the expected level',
-  under: 'price moved moderately below the expected level',
-  very_under: 'price moved significantly below the expected level',
+  very_over: 'the move landed in the top 25% of moves this setup has historically made (much bigger than typical)',
+  over: 'the move was bigger than the typical (median) move for this setup',
+  under: 'the move was smaller than the typical (median) move for this setup',
+  very_under: 'the move landed in the bottom 25% of moves this setup has historically made (much smaller than typical)',
 };
 
 function buildWhy(setupType: SetupType, outcome: Outcome): string {
@@ -488,11 +517,12 @@ function buildPreChallengeFromWindow(source: string, win: RawWindow): PreChallen
 
 function finalizeChallenges(
   preChallenges: PreChallenge[],
-  anchors: Record<SetupType, number>,
+  quartiles: Record<SetupType, Quartiles>,
 ): Challenge[] {
+  const zero: Quartiles = { q1: 0, q2: 0, q3: 0 };
   return preChallenges.map((pre) => {
-    const anchor = anchors[pre.setupType] ?? 0;
-    const outcome = labelOutcome(pre.rawMove, anchor);
+    const q = quartiles[pre.setupType] ?? zero;
+    const outcome = labelOutcome(pre.rawMove, q);
     const why = buildWhy(pre.setupType, outcome);
 
     return {
@@ -506,51 +536,60 @@ function finalizeChallenges(
       why,
       curated: false,
       rawMove: pre.rawMove,
-      anchor,
+      anchor: q.q2, // "typical" move = median
     };
   });
 }
 
 /**
- * Compute the anchor (historical average % move) for each setupType.
- * This is done across all pre-challenges before outcome bucketing.
+ * Compute the quartile thresholds (Q1/Q2/Q3) of the rawMove distribution for
+ * EACH setupType. These thresholds define the four outcome buckets, so every
+ * bucket ends up holding ≈25% of that setup's real history.
  */
-function computeAnchors(preChallenges: PreChallenge[]): Record<SetupType, number> {
-  const sums: Record<string, { total: number; count: number }> = {};
-
+function computeQuartiles(preChallenges: PreChallenge[]): Record<SetupType, Quartiles> {
+  const moves: Record<string, number[]> = {};
   for (const pre of preChallenges) {
-    const s = (sums[pre.setupType] ??= { total: 0, count: 0 });
-    s.total += pre.rawMove;
-    s.count++;
+    (moves[pre.setupType] ??= []).push(pre.rawMove);
   }
 
-  const anchors: Record<string, number> = {};
-  for (const [setupType, s] of Object.entries(sums)) {
-    anchors[setupType] = s.count > 0 ? round4(s.total / s.count) : 0;
+  const out: Record<string, Quartiles> = {};
+  for (const [setupType, arr] of Object.entries(moves)) {
+    const sorted = [...arr].sort((a, b) => a - b);
+    out[setupType] = {
+      q1: round4(quantileSorted(sorted, 0.25)),
+      q2: round4(quantileSorted(sorted, 0.5)),
+      q3: round4(quantileSorted(sorted, 0.75)),
+    };
   }
-
-  return anchors as Record<SetupType, number>;
+  return out as Record<SetupType, Quartiles>;
 }
 
-function computeBaseRates(challenges: Challenge[]): BaseRates {
-  // Tally per setupType.
-  const tally: Record<string, { very_over: number; over: number; under: number; very_under: number; n: number; totalMove: number }> = {};
+function computeBaseRates(challenges: Challenge[], quartiles: Record<SetupType, Quartiles>): BaseRates {
+  // Tally the realized per-bucket frequencies per setupType (≈25% each since the
+  // buckets ARE the quartiles — but ties at thresholds can nudge them).
+  const tally: Record<string, { very_over: number; over: number; under: number; very_under: number; n: number }> = {};
   for (const ch of challenges) {
-    const t = (tally[ch.setupType] ??= { very_over: 0, over: 0, under: 0, very_under: 0, n: 0, totalMove: 0 });
+    const t = (tally[ch.setupType] ??= { very_over: 0, over: 0, under: 0, very_under: 0, n: 0 });
     t[ch.outcome]++;
     t.n++;
-    t.totalMove += ch.rawMove;
   }
 
   const rates: BaseRates = {};
   for (const [setupType, t] of Object.entries(tally)) {
     const n = t.n;
+    const q = quartiles[setupType as SetupType] ?? { q1: 0, q2: 0, q3: 0 };
     const rate: BaseRate = {
-      up: round4(t.very_over / n), // legacy field - map very_over to up
-      sideways: round4((t.over + t.under) / n), // legacy field - map middle buckets to sideways
-      down: round4(t.very_under / n), // legacy field - map very_under to down
       n,
-      anchor: round4(t.totalMove / n),
+      anchor: q.q2, // typical move = median
+      q1: q.q1,
+      q2: q.q2,
+      q3: q.q3,
+      freq: {
+        very_under: round4(t.very_under / n),
+        under: round4(t.under / n),
+        over: round4(t.over / n),
+        very_over: round4(t.very_over / n),
+      },
     };
     rates[setupType as SetupType] = rate;
   }
@@ -600,15 +639,23 @@ function main(): void {
 
   console.log(`Built ${preChallenges.length} unique pre-challenges.`);
 
-  // Compute anchors (average % move per setupType).
-  const anchors = computeAnchors(preChallenges);
-  console.log('\nComputed anchors (average % move per setupType):');
-  for (const [setupType, anchor] of Object.entries(anchors)) {
-    console.log(`  ${setupType.padEnd(16)} anchor=${anchor.toFixed(4)}%`);
+  // Setup-type counts (pre-bucketing) — the §2 classifier sanity check.
+  const typeCounts: Record<string, number> = {};
+  for (const pre of preChallenges) typeCounts[pre.setupType] = (typeCounts[pre.setupType] ?? 0) + 1;
+  console.log('\nSetup-type counts:');
+  for (const [t, c] of Object.entries(typeCounts)) console.log(`  ${t.padEnd(16)} ${c}`);
+
+  // Compute per-setupType quartile thresholds of the rawMove distribution.
+  const quartiles = computeQuartiles(preChallenges);
+  console.log('\nQuartile thresholds (% move) per setupType:');
+  for (const [setupType, q] of Object.entries(quartiles)) {
+    console.log(
+      `  ${setupType.padEnd(16)} q1=${q.q1.toFixed(4)}  q2=${q.q2.toFixed(4)}  q3=${q.q3.toFixed(4)}`,
+    );
   }
 
-  // Second pass: apply outcome bucketing using anchors.
-  const challenges = finalizeChallenges(preChallenges, anchors);
+  // Second pass: apply outcome bucketing using the quartile thresholds.
+  const challenges = finalizeChallenges(preChallenges, quartiles);
 
   console.log(`\nFinalized ${challenges.length} challenges with 4-bucket outcomes.`);
 
@@ -622,7 +669,7 @@ function main(): void {
   }
 
   // 7. Emit.
-  const baseRates = computeBaseRates(challenges);
+  const baseRates = computeBaseRates(challenges, quartiles);
 
   const challengesPath = join(OUT_DIR, 'challenges.json');
   const baseRatesPath = join(OUT_DIR, 'baseRates.json');
@@ -637,10 +684,14 @@ function main(): void {
   const outc: Record<string, number> = { very_over: 0, over: 0, under: 0, very_under: 0 };
   for (const c of challenges) outc[c.outcome]++;
   console.log(`  very_over=${outc.very_over}  over=${outc.over}  under=${outc.under}  very_under=${outc.very_under}`);
-  console.log('\nBase rates by setup type:');
+  console.log('\nPer-setup bucket frequencies (should each be ≈25%):');
   for (const [t, r] of Object.entries(baseRates)) {
+    const f = r!.freq;
     console.log(
-      `  ${t.padEnd(16)} n=${r!.n}  anchor=${r!.anchor.toFixed(4)}%`,
+      `  ${t.padEnd(16)} n=${String(r!.n).padStart(4)}  ` +
+        `vu=${(f.very_under * 100).toFixed(1)}%  u=${(f.under * 100).toFixed(1)}%  ` +
+        `o=${(f.over * 100).toFixed(1)}%  vo=${(f.very_over * 100).toFixed(1)}%  ` +
+        `(median=${r!.anchor.toFixed(3)}%)`,
     );
   }
   console.log(`\nData source: ${dataSource}.`);

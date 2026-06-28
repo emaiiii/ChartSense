@@ -13,10 +13,12 @@ import { describe, it, expect } from 'vitest';
 import {
   normalizeWindow,
   labelOutcome,
+  quantileSorted,
   computeRawMove,
   classify,
   sliceWindows,
   type RawWindow,
+  type Quartiles,
 } from '../build';
 import type { Candle } from '../../lib/challenge';
 import {
@@ -25,8 +27,6 @@ import {
   WINDOW_SIZE,
   WINDOW_STRIDE,
   NORMALIZE_BASE,
-  OUTCOME_THRESHOLD,
-  BUCKET_BAND_PERCENT,
 } from '../../lib/constants';
 
 // ---------------------------------------------------------------------------
@@ -74,63 +74,59 @@ describe('computeRawMove', () => {
   });
 });
 
-describe('labelOutcome', () => {
-  it('labels moves significantly above anchor as "very_over"', () => {
-    // anchor=0, rawMove=+10% -> well above anchor+7 -> very_over
-    expect(labelOutcome(10, 0)).toBe('very_over');
+describe('quantileSorted', () => {
+  it('returns the median for the midpoint', () => {
+    expect(quantileSorted([1, 2, 3, 4, 5], 0.5)).toBe(3);
   });
 
-  it('labels moves moderately above anchor as "over"', () => {
-    // anchor=0, rawMove=+3% -> between anchor and anchor+7 -> over
-    expect(labelOutcome(3, 0)).toBe('over');
+  it('interpolates between samples', () => {
+    // 4 samples: index = p*(n-1) = 0.25*3 = 0.75 -> between [0]=10 and [1]=20.
+    expect(quantileSorted([10, 20, 30, 40], 0.25)).toBeCloseTo(17.5, 4);
+    expect(quantileSorted([10, 20, 30, 40], 0.75)).toBeCloseTo(32.5, 4);
   });
 
-  it('labels moves moderately below anchor as "under"', () => {
-    // anchor=0, rawMove=-3% -> between anchor-7 and anchor -> under
-    expect(labelOutcome(-3, 0)).toBe('under');
+  it('handles degenerate arrays', () => {
+    expect(quantileSorted([], 0.5)).toBe(0);
+    expect(quantileSorted([7], 0.25)).toBe(7);
+  });
+});
+
+describe('labelOutcome (quartile buckets)', () => {
+  // Quartile thresholds for a hypothetical setup type.
+  const q: Quartiles = { q1: -1.5, q2: 0.3, q3: 2.4 };
+
+  it('labels moves below Q1 as "very_under" (bottom 25%)', () => {
+    expect(labelOutcome(-3, q)).toBe('very_under');
   });
 
-  it('labels moves significantly below anchor as "very_under"', () => {
-    // anchor=0, rawMove=-10% -> well below anchor-7 -> very_under
-    expect(labelOutcome(-10, 0)).toBe('very_under');
+  it('labels moves in [Q1, Q2) as "under" (25-50%)', () => {
+    expect(labelOutcome(-1, q)).toBe('under');
+    expect(labelOutcome(0, q)).toBe('under');
   });
 
-  it('treats boundary cases correctly (7% band)', () => {
-    const anchor = 2;
-    const band = BUCKET_BAND_PERCENT;
-
-    // Exactly at anchor-7 = -5% -> under (boundary is <, not <=)
-    expect(labelOutcome(anchor - band, anchor)).toBe('under');
-
-    // Just below anchor-7 = -5.1% -> very_under
-    expect(labelOutcome(anchor - band - 0.1, anchor)).toBe('very_under');
-
-    // Exactly at anchor = 2% -> over (boundary is <, not <=)
-    expect(labelOutcome(anchor, anchor)).toBe('over');
-
-    // Just below anchor = 1.9% -> under
-    expect(labelOutcome(anchor - 0.1, anchor)).toBe('under');
-
-    // Exactly at anchor+7 = 9% -> very_over (boundary is <, not <=)
-    expect(labelOutcome(anchor + band, anchor)).toBe('very_over');
-
-    // Just below anchor+7 = 8.9% -> over
-    expect(labelOutcome(anchor + band - 0.1, anchor)).toBe('over');
+  it('labels moves in [Q2, Q3) as "over" (50-75%)', () => {
+    expect(labelOutcome(0.3, q)).toBe('over'); // exactly Q2 -> over (boundary is <)
+    expect(labelOutcome(2, q)).toBe('over');
   });
 
-  it('works with non-zero anchors', () => {
-    // If the anchor for uptrend is +5%, and the raw move is +12%, that's
-    // +7% above anchor -> exactly at the boundary -> very_over
-    expect(labelOutcome(12, 5)).toBe('very_over');
+  it('labels moves at/above Q3 as "very_over" (top 25%)', () => {
+    expect(labelOutcome(2.4, q)).toBe('very_over'); // exactly Q3 -> very_over
+    expect(labelOutcome(10, q)).toBe('very_over');
+  });
 
-    // +13% is +8% above anchor -> very_over
-    expect(labelOutcome(13, 5)).toBe('very_over');
+  it('treats the threshold boundaries with < (lower-inclusive upper bucket)', () => {
+    expect(labelOutcome(q.q1, q)).toBe('under'); // == Q1 is NOT very_under
+    expect(labelOutcome(q.q1 - 0.001, q)).toBe('very_under');
+    expect(labelOutcome(q.q2 - 0.001, q)).toBe('under');
+    expect(labelOutcome(q.q3 - 0.001, q)).toBe('over');
+  });
 
-    // +11.9% is +6.9% above anchor -> over
-    expect(labelOutcome(11.9, 5)).toBe('over');
-
-    // +3% is -2% below anchor -> under
-    expect(labelOutcome(3, 5)).toBe('under');
+  it('handles an all-negative distribution (e.g. downtrend)', () => {
+    const dn: Quartiles = { q1: -2.5, q2: -0.06, q3: 1.7 };
+    expect(labelOutcome(-5, dn)).toBe('very_under');
+    expect(labelOutcome(-1, dn)).toBe('under');
+    expect(labelOutcome(0, dn)).toBe('over');
+    expect(labelOutcome(3, dn)).toBe('very_over');
   });
 });
 

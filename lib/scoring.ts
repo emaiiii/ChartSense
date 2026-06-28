@@ -3,11 +3,24 @@
 
 import type { Outcome } from './challenge';
 
-// Scoring rewards/penalties per bucket match (spec §4)
-export const SCORE_EXACT_VERY = 3;      // Correct "very" tier (very_under/very_over)
-export const SCORE_EXACT_INNER = 2;     // Correct inner tier (under/over)
-export const SCORE_ADJACENT = 0;        // Adjacent bucket miss (e.g., under vs over)
-export const SCORE_OPPOSITE_EXTREME = -2; // Opposite extreme miss (very_over vs very_under)
+// Scoring for ORDINAL quartile buckets (Gate 3). The four buckets are ordered
+// very_under < under < over < very_over, so being "one bucket off" is much
+// better than calling the opposite extreme. Credit scales with ordinal distance
+// between guess and actual:
+//   distance 0 (exact):       full credit — +3 on a "very" tier (a confident,
+//                             specific extreme call), +2 on an inner tier.
+//   distance 1 (adjacent):    partial credit, +1 (right direction, off by one).
+//   distance 2:               no credit, 0.
+//   distance 3 (opposite      penalty, -2 (called much bigger; it was much
+//   extreme):                 smaller, or vice-versa).
+export const SCORE_EXACT_VERY = 3;
+export const SCORE_EXACT_INNER = 2;
+export const SCORE_ADJACENT = 1;        // off by one bucket — partial credit
+export const SCORE_FAR = 0;             // off by two buckets — no credit
+export const SCORE_OPPOSITE_EXTREME = -2; // very_over vs very_under — penalty
+
+// Bucket ordering, low move -> high move. Ordinal distance = |index difference|.
+const BUCKET_ORDER: Outcome[] = ['very_under', 'under', 'over', 'very_over'];
 
 export interface Attempt {
   guess: Outcome;
@@ -22,49 +35,29 @@ export interface Stats {
   accuracy: number; // integer percent 0..100
 }
 
-/**
- * Check if two buckets are adjacent in the tier ordering.
- * Adjacent pairs: (very_under, under), (under, over), (over, very_over)
- */
-function isAdjacent(a: Outcome, b: Outcome): boolean {
-  const pairs: Array<[Outcome, Outcome]> = [
-    ['very_under', 'under'],
-    ['under', 'over'],
-    ['over', 'very_over'],
-  ];
-
-  for (const [x, y] of pairs) {
-    if ((a === x && b === y) || (a === y && b === x)) {
-      return true;
-    }
-  }
-  return false;
+/** Ordinal distance between two buckets (0..3). */
+function bucketDistance(a: Outcome, b: Outcome): number {
+  return Math.abs(BUCKET_ORDER.indexOf(a) - BUCKET_ORDER.indexOf(b));
 }
 
 /**
- * Compute the score for a single guess against the actual outcome.
- * Returns: SCORE_EXACT_VERY (3), SCORE_EXACT_INNER (2), SCORE_ADJACENT (0), or SCORE_OPPOSITE_EXTREME (-2)
+ * Compute the score for a single guess against the actual outcome, by ordinal
+ * distance between the two quartile buckets:
+ *   0 -> SCORE_EXACT_VERY (3) on a very_* tier, else SCORE_EXACT_INNER (2)
+ *   1 -> SCORE_ADJACENT (1)        (partial credit, off by one bucket)
+ *   2 -> SCORE_FAR (0)             (no credit)
+ *   3 -> SCORE_OPPOSITE_EXTREME (-2) (penalty for the opposite extreme)
  */
 export function computeScore(guess: Outcome, actual: Outcome): number {
-  // Exact match
-  if (guess === actual) {
-    // "very" tiers score higher
-    if (guess === 'very_under' || guess === 'very_over') {
-      return SCORE_EXACT_VERY;
-    }
-    // Inner tiers (under/over)
-    return SCORE_EXACT_INNER;
+  const d = bucketDistance(guess, actual);
+  if (d === 0) {
+    return guess === 'very_under' || guess === 'very_over'
+      ? SCORE_EXACT_VERY
+      : SCORE_EXACT_INNER;
   }
-
-  // Opposite extremes (very_under vs very_over)
-  if ((guess === 'very_under' && actual === 'very_over') ||
-      (guess === 'very_over' && actual === 'very_under')) {
-    return SCORE_OPPOSITE_EXTREME;
-  }
-
-  // Adjacent buckets or other misses
-  // (Per spec logic, anything not opposite extreme gets SCORE_ADJACENT)
-  return SCORE_ADJACENT;
+  if (d === 1) return SCORE_ADJACENT;
+  if (d === 2) return SCORE_FAR;
+  return SCORE_OPPOSITE_EXTREME; // d === 3
 }
 
 /** Exact bucket match only (used for correctness and streak) */
