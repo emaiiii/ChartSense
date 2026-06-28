@@ -1,6 +1,6 @@
 # ChartSense — Project Status
 
-> Last updated: 2026-06-20 — v1.3 sprint (UI polish & branding)
+> Last updated: 2026-06-28 — Launch-readiness sprint (real data + analytics + coherent core loop)
 
 ---
 
@@ -12,45 +12,113 @@
 
 ---
 
-## Current Version: v1.3
+## Current State (one-glance)
 
-### What changed this sprint (2026-06-20) — UI polish & branding
+- **Branch:** `launch-readiness` (3 commits on top of v1.3 `7b8adf5`; pushed to origin, PR open).
+- **Data:** REAL Binance 1h klines — 8 symbols, 2022–2024, **2,624 challenges** (was 784 synthetic).
+- **Model:** quartile outcome buckets (≈25% each) per setup type; benchmark shown before betting.
+- **Analytics:** PostHog funnel wired (env-gated, no-op without a key).
+- **Flow:** Landing → Problems (category picker) → Practice. Anonymous works; Supabase optional.
+- **Daily challenge:** **NOT present** — see the dedicated section below.
+- **Tests:** 174 passing / 1 skipped · `typecheck` clean · `build` green (14 routes) · runtime-smoke-tested.
 
-A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipeline changes** — purely presentation.
+---
 
-| Area | Before (v1.2) | After (v1.3) |
-|------|---------------|--------------|
-| **Brand mark** | Text "ChartSense" in the header | **New SVG logo** — minimal wordmark + candlestick mark (`components/Logo.tsx`, `public/logo.svg`), wired into the header |
-| **Header** | Plain text nav + a global tagline line under every page | **Refined sticky terminal bar**: display-face nav with active-route highlighting (accent underline), backdrop blur; global tagline removed |
-| **Problems grid** | 2-up cards (`auto-fill`) | **3 columns** (`repeat(3, …)`) with 3 → 2 → 1 responsive fallback |
-| **Practice library** | Cards only | **New left sidebar** (`components/LibrarySidebar.tsx`): live per-category Browse nav + Difficulty/Status filter scaffold (tagged "Soon", structured for later interactivity) |
+## Current Version: Launch-readiness sprint (post-v1.3, 2026-06-28)
 
-#### New / changed files
+This sprint resolved the three public-launch blockers identified in `reference/businessAnalysis.md`. Each gate was built by an engineer and independently QA-verified before acceptance.
 
+### Gate 1 — Real data + working model
+| Before (v1.3) | After |
+|---|---|
+| Synthetic mulberry32 random-walk data | **Real Binance 1h klines** |
+| 2 symbols (BTC/ETH), 784 challenges, stride 40 | **8 majors** (BTC/ETH/SOL/BNB/XRP/ADA/DOGE/LINK), 2022–2024, **2,624 challenges**, stride 80 (less overlap) |
+| Fixed ±7% band buckets (anchors ~±2.7% synthetic) | **Quartile buckets** of each setup's real move distribution (≈25% each). On real data, anchors are ~±0.6–0.9%, which made the old ±7% band collapse play to a coin-flip — the quartile model fixes this |
+| Thin categories (breakout 122→52 on real data, reversal 71→99) | Classifiers relaxed (`BREAKOUT_MARGIN`, `REVERSAL_SLOPE`): **breakout 325, reversal 211**; no category below 143 |
+
+### Gate 2 — Analytics (PostHog)
+- Single env-gated `capture()` chokepoint (`lib/analytics.ts`): **silent no-op when `NEXT_PUBLIC_POSTHOG_KEY` is absent** — anonymous, zero-backend play is unchanged.
+- Funnel events: `landing_viewed`, `problems_viewed`, `category_selected`, `challenge_viewed`, `prediction_submitted`, `reveal_viewed`, `next_challenge`.
+- No-leak discipline extended to analytics: no pre-answer event carries `setupType`/`future`/`outcome`.
+
+### Gate 3 — Activation & coherence
+- **Benchmark shown before betting** — the GET payload now carries a setup-*type* aggregate (`median`/`q1`/`q3`/`freq`) so the user can see what they're betting against. Done via a careful `toPublic(c, benchmark)` change that **still never exposes** `setupType` label / `future` / `outcome` / `rawMove` / `anchor` (no-leak tests strengthened to prove the benchmark is independent of this challenge's result).
+- **First-run onboarding overlay** (`components/OnboardingOverlay.tsx`, localStorage-gated) explains the mental model.
+- **Reveal shows the real-odds quartile distribution**, not a single average.
+- `baseRates.json` reshaped to `{ n, anchor=q2, q1, q3, freq }`; dead `up`/`sideways`/`down` fields removed.
+- **README synced** to the real product; landing `BaseRateBar` rewritten from the abandoned 3-way model to the quartile model.
+- `LibrarySidebar` Browse links now fire `category_selected` (closed the Gate-2 funnel gap).
+
+### Key new/changed files this sprint
 | File | Purpose |
 |------|---------|
-| `components/Logo.tsx` | Reusable wordmark + candlestick logo (`height` / `mark` / `color` props) |
-| `public/logo.svg` | Standalone static logo asset |
-| `components/HeaderNav.tsx` | **NEW** Client nav with active-route state (`usePathname`) |
-| `components/LibrarySidebar.tsx` | **NEW** Practice-library left rail (Browse + filter scaffold) |
-| `app/layout.tsx` | Header restructured; global tagline removed; `HeaderNav` + `Logo` wired in |
-| `app/problems/page.tsx` | Wrapped in `library-layout` (sidebar + main column) |
-| `app/globals.css` | Header restyle, library layout/rail styles, 3-column grid |
+| `lib/analytics.ts` + `components/PostHogProvider.tsx` + `components/TrackView.tsx` | Env-gated analytics chokepoint + provider |
+| `components/OnboardingOverlay.tsx` | First-run explainer (NEW) |
+| `pipeline/build.ts` | Quartile bucketing + relaxed classifiers |
+| `lib/challenge.ts` | `toPublic(c, benchmark)`; new `BaseRate` shape; benchmark type |
+| `lib/scoring.ts` | Ordinal quartile scoring |
+| `lib/constants.ts` | 8 symbols, stride 80, classifier thresholds, bucket sublabels |
+| `components/ChartView.tsx` / `PredictControls.tsx` / `RevealPanel.tsx` | Benchmark line, quartile framing, distribution reveal |
 
-> The Difficulty/Status filter chips render disabled — they are the hook for a future client-side filtering pass over the grid.
+---
 
-### v1.2 — flow redesign + landing rebuild (2026-06-19)
+## Daily Challenge — current status
 
-| Area | Before (v1.1) | After (v1.2) |
-|------|---------------|--------------|
-| **Primary flow** | Landing → Daily / Practice | Landing → **Problems (category picker)** → Practice |
-| **Daily challenge** | `/daily` page + `mode=daily` API + curated-only selection | **Removed entirely** (page, API mode, library fns, nav link, tests) |
-| **Practice** | Random draw across whole library | **Category-aware**: `/practice?category=<setupType>` drills one setup type; no param = Mixed |
-| **Problems page** | — | **New** `/problems` — grid of category cards (7 setup types + Mixed) with per-pattern visuals and live chart counts |
-| **Landing page** | Thin hero + 3 steps | **Full redesign** (trading-terminal aesthetic): expanded explainer, use-case grid, animated signature chart, seamless footer |
-| **Nav** | Practice · Daily · Journal · Admin | Problems · Practice · Journal · Admin |
+**There is NO daily challenge in the current app (`main` / `launch-readiness`).**
 
-> The v1.1 prediction model (4-bucket over/under vs. per-setupType anchor, cutoff-candle normalization, tiered scoring) and the curation system are **unchanged** this sprint. See the v1.1 notes below.
+- It was **removed in v1.2** (`94593ed`, "remove Daily, add Problems category picker") and replaced by the `/problems` category-picker flow. There is no `/daily` route, no `mode=daily` API branch, and no daily selection logic on these branches.
+- Consequence: **the app currently has no built-in daily habit/return hook.** Launch-readiness made the product credible (real data) and measurable (analytics) but did not add a retention mechanic.
+
+### The `v1.4-daily-leaderboard` branch (parked, parallel)
+A daily challenge **and** an anonymous daily leaderboard exist **only** on the `v1.4-daily-leaderboard` branch. Important facts:
+
+- It is a **sibling** of `launch-readiness` — both forked from v1.3 (`7b8adf5`); **neither contains the other's work.**
+- It is built on the **old base**: synthetic data (784, BTC/ETH), the old ±7% band model, **no analytics**, and a `daily_results` Supabase table + a LocalStore that fabricates 400–1,200 demo players/day to populate the board.
+- It restores `/daily` (deterministic-by-UTC-date), draws the daily from the **curated** pool only, surfaces rank at the post-reveal moment, and stubs a "save your rank — coming soon" conversion prompt (no accounts this sprint by design).
+- **It cannot be merged as-is.** 6 files conflict, and critically its 30 hand-picked curated IDs are from the old synthetic library — they **do not exist** in our regenerated real-data library, so a naive merge yields an empty daily pool.
+
+### Recommended path for the Daily
+1. Land `launch-readiness` and soft-launch with analytics.
+2. Read the funnel: do people return **without** a Daily? That sizes how badly we need it.
+3. Then port v1.4's `/daily` + leaderboard + post-reveal surfacing **onto** the launch-readiness base — on real data, the quartile model, and instrumented — and **re-curate the daily pool against real IDs**. Keep v1.4's good UX (post-reveal rank, spoiler gate, arcade-name entry); shed the synthetic data, old model, fake demo players, and dead IDs.
+
+---
+
+## Prediction Model (UPDATED this sprint — quartile)
+
+Predict the size of the move **relative to what's typical for that (hidden) setup type**, over a fixed 20-candle future window. Buckets are **quartiles of the setup's real historical move distribution**:
+
+| Bucket | Condition | Sublabel |
+|--------|-----------|----------|
+| `very_under` | move < Q1 (bottom 25%) | much smaller than typical |
+| `under` | Q1 ≤ move < Q2 (25–50%) | smaller than typical |
+| `over` | Q2 ≤ move < Q3 (50–75%) | bigger than typical |
+| `very_over` | move ≥ Q3 (top 25%) | much bigger than typical |
+
+By construction each bucket holds ≈25% of history. The "typical move" (Q2 median) and the middle-50% band (Q1–Q3) are **shown before betting** as the benchmark.
+
+Scoring (ordinal quartile distance): +3 exact "very" tier · +2 exact inner tier · +1 adjacent · 0 two-away · −2 opposite extreme.
+
+> The old fixed ±`BUCKET_BAND_PERCENT` (7%) band model is **gone** — it was broken on real data.
+
+---
+
+## Categories (Problems page) — UPDATED counts
+
+Counts from the regenerated real-data library (2,624 challenges):
+
+| Category | Charts |
+|----------|--------|
+| Mixed (all) | 2,624 |
+| Range | 856 |
+| Failed breakout | 624 |
+| Breakout | 325 |
+| Uptrend | 245 |
+| Downtrend | 220 |
+| Reversal | 211 |
+| Unclassified | 143 |
+
+> Real crypto is far more range-bound than the old synthetic generator; clean breakouts are genuinely rarer. Classifiers were relaxed this sprint so breakout/reversal are deep enough to back the "drill by pattern" feature.
 
 ---
 
@@ -59,7 +127,8 @@ A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipe
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                        PIPELINE (offline)                   │
-│  fetch.ts → build.ts → challenges.json + baseRates.json    │
+│  fetch.ts (real Binance, 8 syms) → build.ts → challenges.json│
+│                                   + baseRates.json (quartile)│
 └─────────────────────────────────────────────────────────────┘
                               ↓
 ┌─────────────────────────────────────────────────────────────┐
@@ -70,43 +139,18 @@ A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipe
 │  /practice?category=<setupType>  (or Mixed = no param)      │
 │                 │                                           │
 │                 ├──→ GET /api/challenge?setupType=…        │
-│                 │         → toPublic()  (no future leak)    │
+│                 │      → toPublic(c, benchmark)             │
+│                 │        (setup + benchmark; NO leak)       │
 │                 │                                           │
 │  User predicts ─┴──→ POST /api/challenge ──→ Reveal        │
 │                            ↓                                │
 │                     AnswerResult { outcome, future,         │
-│                       anchor, rawMove, baseRate, score }    │
+│                       anchor, rawMove, baseRate(quartile),  │
+│                       score }                               │
 │                                                             │
-│  /admin/curate ────→ GET/POST /api/curate                  │
-│                            ↓                                │
-│                     curations.json (overlay)                │
+│  PostHog funnel events fire across the flow (env-gated)     │
 └─────────────────────────────────────────────────────────────┘
 ```
-
----
-
-## Key Files
-
-| File | Purpose |
-|------|---------|
-| `lib/challenge.ts` | Core types: Challenge, Outcome, toPublic() |
-| `lib/constants.ts` | BUCKET_BAND_PERCENT, FUTURE_WINDOW, labels |
-| `lib/categories.ts` | **NEW** Category catalog (7 setup types + Mixed): order, copy, hrefs |
-| `lib/scoring.ts` | computeScore(), isCorrect(), streak logic |
-| `lib/library.ts` | Selection: getPracticeChallenge, getDrillChallenges, **getCategoryCounts** (daily fns removed) |
-| `lib/curation.ts` | Curation types and merge utilities |
-| `pipeline/build.ts` | Normalization, bucketing, anchor computation |
-| `public/data/curations.json` | Curation overlay (separate from pipeline) |
-
-### New UI components (this sprint)
-
-| Component | Purpose |
-|-----------|---------|
-| `components/CategoryGrid.tsx` + `CategoryCard.tsx` | Problems-page category cards (presentational; consume `CategoryCardData[]`) |
-| `components/Footer.tsx` | Gradient-fade footer that blends into the page background |
-| `components/visuals/HeroChart.tsx` | Landing signature: animated candles + "NOW" cutoff + shrouded `?` future |
-| `components/visuals/PatternGlyph.tsx` | Per-pattern SVG motif for each category |
-| `components/visuals/BaseRateBar.tsx` | Animated up/stalled/reversed odds bar |
 
 ---
 
@@ -114,127 +158,90 @@ A front-end refinement pass on top of v1.2. **No flow, prediction-model, or pipe
 
 | Route | Purpose |
 |-------|---------|
-| `/` | Landing page (redesigned, trading-terminal aesthetic) |
-| `/problems` | **NEW** Category picker — entry point into practice |
-| `/practice` | Practice mode; `?category=<setupType>` drills one type, else Mixed |
-| `/journal` | View past attempts |
+| `/` | Landing page (quartile-coherent base-rate visual) |
+| `/problems` | Category picker — entry point into practice |
+| `/practice` | Practice mode; `?category=<setupType>` drills one type, else Mixed; onboarding overlay on first visit |
+| `/journal` | View past attempts (Supabase-gated) |
 | `/login` | Magic link auth (requires Supabase) |
 | `/admin/curate` | Curation admin UI |
 
-> `/daily` has been **removed**.
+> No `/daily` route (removed v1.2; exists only on `v1.4-daily-leaderboard`).
 
 ### API Endpoints
-
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
-| `/api/challenge` | GET | Get challenge (setup only, no leak). Optional `?setupType=` filter; unknown/absent = full library |
-| `/api/challenge` | POST | Submit prediction, get reveal |
+| `/api/challenge` | GET | Setup + benchmark only, no leak. Optional `?setupType=` filter |
+| `/api/challenge` | POST | Submit prediction → reveal (outcome, future, baseRate quartiles, score) |
 | `/api/challenges` | GET | List challenges with filters |
-| `/api/curate` | POST | Save curation decision |
-| `/api/curations` | GET | Get all curations |
-| `/api/share` | GET | Generate share card image |
+| `/api/curate` / `/api/curations` | POST/GET | Curation overlay |
+| `/api/share` | GET | Spoiler-free share card image |
 
-> The `mode=daily` GET branch has been **removed**.
-
----
-
-## Categories (Problems page)
-
-Cards draw from the existing `setupType` field. Counts from the committed library (784 challenges):
-
-| Category | Charts |
-|----------|--------|
-| Mixed (all) | 784 |
-| Uptrend | 173 |
-| Failed breakout | 171 |
-| Downtrend | 169 |
-| Breakout | 122 |
-| Reversal | 71 |
-| Unclassified | 47 |
-| Range | 31 |
+> No `mode=daily` GET branch and no `/api/leaderboard` (both exist only on `v1.4-daily-leaderboard`).
 
 ---
 
-## Prediction Model (unchanged since v1.1)
+## Analytics (NEW this sprint)
 
-Predict the move **relative to the per-setupType anchor**, over a fixed future window:
-
-| Bucket | Condition |
-|--------|-----------|
-| `very_under` | > 7% below anchor |
-| `under` | 0–7% below anchor |
-| `over` | 0–7% above anchor |
-| `very_over` | > 7% above anchor |
-
-Scoring: +3 exact "very" tier · +2 exact inner tier · 0 adjacent · −2 opposite extreme.
+- Provider: **PostHog** (client-side). Configured via `NEXT_PUBLIC_POSTHOG_KEY` (+ optional `NEXT_PUBLIC_POSTHOG_HOST`).
+- **No key set → fully no-op** (no init, no network, no SSR crash). Set the key in the Vercel prod env to actually collect.
+- Funnel to watch at soft-launch: landing → problems → category → challenge view → prediction → reveal → session depth, plus PostHog's built-in return/retention cohorts.
 
 ---
 
-## Curation System (unchanged since v1.1)
+## Curation System (unchanged)
 
-- `pipeline/challenges.json` — pipeline output (read-only)
-- `public/data/curations.json` — manual overrides, merged at runtime via `mergeCuration()`
-- Admin UI at `/admin/curate` (view full reveal, filter, confirm/override/skip)
-- **Note:** with Daily removed, curation no longer gates any user-facing selection. It remains available as a quality tool; practice/drill modes draw from all challenges (curated + uncurated).
+- `pipeline/challenges.json` — pipeline output (read-only).
+- `public/data/curations.json` — manual overrides, merged at runtime via `mergeCuration()`.
+- Admin UI at `/admin/curate`.
+- **Note:** with Daily removed, curation gates no selection in the live app. It remains a quality tool. (If the Daily is ported from v1.4, curation re-activates as the daily's selection pool — and must be re-done against the real-data IDs.)
 
 ---
 
 ## Test Coverage
 
-**191 tests passing, 1 skipped** (11 files) as of 2026-06-19.
+**174 passing, 1 skipped** (12 files) as of 2026-06-28.
+
+- The −20 vs. the prior 194 is the retirement of obsolete ±7%-band tests; the no-leak suite was **strengthened** (now also asserts the pre-answer benchmark is independent of the challenge's actual outcome), not weakened. QA-confirmed.
+- 1 skip = the pre-existing `describe.skip('multi-timeframe cutoff alignment')` v1.5 placeholder.
 
 | Test File | Focus |
 |-----------|-------|
-| bucketing.test.ts | Normalization, bucketing logic, no-leak |
-| scoring.test.ts | computeScore, isCorrect, streaks |
-| library-selection.test.ts | Filters, drill mode, **getCategoryCounts**, practice selection |
-| curation.test.ts | Merge utilities, API endpoints |
-| api.test.ts | API routes incl. `setupType` filtering + no-leak |
-| components / workbench-components / stats / journal / share / pipeline build | UI + logic |
-
-> The former `daily.test.ts` and the `getDailyChallenge` suite were removed with the feature.
+| bucketing.test.ts | Quartile bucketing, normalization, no-leak + benchmark independence |
+| scoring.test.ts | Ordinal quartile scoring, isCorrect, streaks |
+| api.test.ts | API routes incl. `setupType` filter, no-leak, GET-vs-POST benchmark independence |
+| analytics.test.ts | `capture()` no-op without a key |
+| library-selection / curation / components / workbench / stats / journal / share / pipeline build | UI + logic |
 
 ---
 
-## Verification
-
-**v1.3 (UI polish, 2026-06-20):**
+## Verification (launch-readiness, 2026-06-28)
 - ✅ `npm run typecheck` — clean.
-- ⏳ `npm run build` / `npm test` — not re-run this sprint (UI/CSS only, no logic changes). `next lint` is not configured (interactive setup prompt).
-
-**v1.2 (end of sprint, 2026-06-19):**
-- ✅ `npm run build` — succeeds; routes show `/problems` + `/practice`, no `/daily`.
-- ✅ `npm run typecheck` — clean (fixed a pre-existing `bucketing.test.ts` type error this sprint).
-- ✅ `npm test` — 191 passing / 1 skipped.
-
----
-
-## Running Locally
-
-```bash
-npm install
-npm run dev        # http://localhost:3000
-npm test
-npm run build
-```
-
-**URLs:** App `/` · Problems `/problems` · Practice `/practice` · Admin `/admin/curate`
-
----
-
-## Current State
-
-- **Pipeline**: 784 challenges across 7 setup types.
-- **Flow**: Landing → Problems → Practice is live and fully functional (anonymous works; Supabase optional for persistence).
-- **UI**: v1.3 branding (logo), refined sticky header, 3-column Problems grid, and the practice-library sidebar are in place.
+- ✅ `npm test` — 174 passing / 1 skipped.
+- ✅ `npm run build` — succeeds, 14 routes.
+- ✅ Runtime smoke test (prod server): GET serves setup + benchmark with **no leak**; POST reveals correctly; all routes 200; analytics no-ops without a key; candle data is real normalized market data.
+- ⏳ Human visual QA still owed (onboarding overlay, benchmark line, reveal distribution bar, mobile, landing).
 
 ---
 
 ## Next Steps
 
-1. **Commit** this sprint's work.
-2. **Docs**: sync `README.md` (still describes the old 3-way model and Daily flow).
-3. **Visual QA**: run the app and eyeball landing + problems on desktop/mobile.
-4. **Decide** the future of curation now that Daily is gone (keep as quality tool, or repurpose to feature/sort categories).
-5. **Deploy** to Vercel.
-6. **Future (v2)**: multi-timeframe, volatility-scaled bands, leaderboards.
+1. **Human visual QA** against the tester checklist (overlay, chart benchmark line, reveal bar, mobile, landing).
+2. **Set `NEXT_PUBLIC_POSTHOG_KEY`** in the Vercel prod env (without it analytics no-ops and the launch teaches us nothing).
+3. **Merge the PR** and deploy.
+4. **Soft-launch to ONE niche**; watch the funnel for **return** behavior over ~1–2 weeks (not signups).
+5. **Decide the Daily** based on retention data — if return is weak without it, run the "port v1.4 onto launch-readiness" sprint (see Daily section).
+6. **Hold monetization** until retention is proven (see `businessAnalysis.md` / the v1.4 `businessreqscan.md`).
+7. **Future (v2):** multi-timeframe (users cycle timeframes per challenge — schema already supports it), then accounts/persistent ranking.
+
+---
+
+## Prior sprint history
+
+### v1.3 — UI polish & branding (2026-06-20)
+SVG logo + wordmark wired into a refined sticky header; global tagline removed; Problems grid → 3 columns; new practice-library left sidebar (Browse nav + disabled Difficulty/Status filter scaffold). No flow/model/pipeline changes.
+
+### v1.2 — flow redesign + landing rebuild (2026-06-19)
+Primary flow changed from Landing → Daily/Practice to **Landing → Problems (category picker) → Practice**. **Daily challenge removed entirely** (page, API mode, library fns, nav link, tests). Practice became category-aware (`?category=<setupType>`). New `/problems` page. Full landing redesign (trading-terminal aesthetic).
+
+### v1.1 — prediction model + curation
+Introduced the 4-bucket over/under-vs-anchor model (now superseded by quartiles), cutoff-candle normalization (`setup[79]=100`), tiered scoring, and the curation system (`curations.json` overlay + `/admin/curate`).
