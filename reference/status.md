@@ -291,3 +291,5 @@ npm run build
 3. **Next sprint — Accounts & persistent ranking** (spec §11): real auth, persistent identity on the board, streaks, and turning the "save your rank — coming soon" stub into a functional conversion. Connecting Supabase activates the dormant `SupabaseStore` + `daily_results` table.
 4. **Harden** the (intentionally soft) anonymous spoiler gate with a signed answer token once accounts exist.
 5. **Future (v2)**: multi-timeframe, volatility-scaled bands, secondary boards.
+
+> **Business strategy:** see [`businessreqscan.md`](businessreqscan.md) (2026-06-26 co-CEO scan) — analytics + account activation, monetization model, growth loop, content/TAM expansion, and compliance requirements.
