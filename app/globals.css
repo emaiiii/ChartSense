@@ -1640,6 +1640,10 @@ textarea:focus-visible {
 .baserate-seg--up { background: var(--up); }
 .baserate-seg--side { background: var(--side); }
 .baserate-seg--down { background: var(--down); }
+.baserate-seg--q1 { background: var(--down); }
+.baserate-seg--q2 { background: var(--side); }
+.baserate-seg--q3 { background: var(--accent); }
+.baserate-seg--q4 { background: var(--up); }
 .baserate-legend {
   display: flex;
   flex-wrap: wrap;
@@ -1656,6 +1660,10 @@ textarea:focus-visible {
 .dot--up { background: var(--up); }
 .dot--side { background: var(--side); }
 .dot--down { background: var(--down); }
+.dot--q1 { background: var(--down); }
+.dot--q2 { background: var(--side); }
+.dot--q3 { background: var(--accent); }
+.dot--q4 { background: var(--up); }
 
 /* ----------------------------------------------------------- How it works -- */
 .lp-how { padding-top: 80px; }
@@ -2147,4 +2155,162 @@ textarea:focus-visible {
   .category-card:hover, .lp-use:hover, .lp-step:hover {
     transform: none !important;
   }
+}
+
+/* ===========================================================================
+   Gate 3: benchmark framing, quartile distribution reveal, onboarding overlay
+   =========================================================================== */
+
+/* Predict: button label + sublabel + benchmark hint */
+.predict-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+}
+.predict-btn-label {
+  font-size: 14px;
+  font-weight: 700;
+}
+.predict-btn-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+.predict-benchmark {
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text);
+}
+.predict-benchmark strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.predict-benchmark-range {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reveal: quartile distribution bar */
+.reveal-dist {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  margin: 0 0 12px;
+  padding: 12px 8px 8px;
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.reveal-dist-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  position: relative;
+  padding-top: 4px;
+  border-radius: 6px;
+}
+.reveal-dist-col--actual {
+  background: rgba(88, 166, 255, 0.12);
+  outline: 1px solid var(--accent);
+}
+.reveal-dist-pct {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.reveal-dist-bar-track {
+  display: flex;
+  align-items: flex-end;
+  height: 56px;
+}
+.reveal-dist-bar {
+  width: 26px;
+  border-radius: 3px 3px 0 0;
+  background: var(--text-dim);
+}
+.reveal-dist-col--actual .reveal-dist-bar {
+  background: var(--accent);
+}
+.reveal-dist-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+}
+.reveal-dist-quartile {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.reveal-dist-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-top: 2px;
+}
+.reveal-dist-tag--actual {
+  background: var(--accent);
+  color: #0a0d12;
+}
+.reveal-dist-tag--guess {
+  background: var(--panel);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+}
+
+/* Onboarding overlay (first-run only) */
+.onboard-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 8, 12, 0.72);
+  backdrop-filter: blur(2px);
+}
+.onboard-card {
+  max-width: 460px;
+  width: 100%;
+  padding: 24px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.onboard-title {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+.onboard-body {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+.onboard-body strong {
+  color: var(--text);
+}
+.onboard-btn {
+  margin-top: 4px;
+  padding: 10px 20px;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #0a0d12;
+  cursor: pointer;
+}
+.onboard-btn:hover {
+  filter: brightness(1.1);
 }

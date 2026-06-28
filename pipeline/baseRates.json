@@ -1,51 +1,93 @@
 {
-  "uptrend": {
-    "up": 0.104,
-    "sideways": 0.7803,
-    "down": 0.1156,
-    "n": 173,
-    "anchor": 2.2149
-  },
   "failed_breakout": {
-    "up": 0.117,
-    "sideways": 0.7485,
-    "down": 0.1345,
-    "n": 171,
-    "anchor": 0.5275
-  },
-  "downtrend": {
-    "up": 0.1302,
-    "sideways": 0.7811,
-    "down": 0.0888,
-    "n": 169,
-    "anchor": -2.7401
+    "n": 624,
+    "anchor": 0.0226,
+    "q1": -1.449,
+    "q2": 0.0226,
+    "q3": 1.707,
+    "freq": {
+      "very_under": 0.25,
+      "under": 0.25,
+      "over": 0.25,
+      "very_over": 0.25
+    }
   },
   "breakout": {
-    "up": 0.2459,
-    "sideways": 0.5082,
-    "down": 0.2459,
-    "n": 122,
-    "anchor": 1.1301
-  },
-  "unclassified": {
-    "up": 0.1277,
-    "sideways": 0.766,
-    "down": 0.1064,
-    "n": 47,
-    "anchor": -0.6086
+    "n": 325,
+    "anchor": 0.3578,
+    "q1": -1.467,
+    "q2": 0.3578,
+    "q3": 2.389,
+    "freq": {
+      "very_under": 0.2492,
+      "under": 0.2523,
+      "over": 0.2492,
+      "very_over": 0.2492
+    }
   },
   "range": {
-    "up": 0.0968,
-    "sideways": 0.871,
-    "down": 0.0323,
-    "n": 31,
-    "anchor": 0.8208
+    "n": 856,
+    "anchor": 0.0359,
+    "q1": -1.2434,
+    "q2": 0.0359,
+    "q3": 1.2102,
+    "freq": {
+      "very_under": 0.25,
+      "under": 0.25,
+      "over": 0.25,
+      "very_over": 0.25
+    }
+  },
+  "unclassified": {
+    "n": 143,
+    "anchor": 0.118,
+    "q1": -1.4605,
+    "q2": 0.118,
+    "q3": 2.5886,
+    "freq": {
+      "very_under": 0.2517,
+      "under": 0.2517,
+      "over": 0.2448,
+      "very_over": 0.2517
+    }
+  },
+  "uptrend": {
+    "n": 245,
+    "anchor": 0.278,
+    "q1": -1.4605,
+    "q2": 0.278,
+    "q3": 2.4532,
+    "freq": {
+      "very_under": 0.249,
+      "under": 0.249,
+      "over": 0.2531,
+      "very_over": 0.249
+    }
+  },
+  "downtrend": {
+    "n": 220,
+    "anchor": -0.0617,
+    "q1": -2.5165,
+    "q2": -0.0617,
+    "q3": 1.7264,
+    "freq": {
+      "very_under": 0.25,
+      "under": 0.25,
+      "over": 0.25,
+      "very_over": 0.25
+    }
   },
   "reversal": {
-    "up": 0.1408,
-    "sideways": 0.7042,
-    "down": 0.1549,
-    "n": 71,
-    "anchor": 0.6974
+    "n": 211,
+    "anchor": 0.4339,
+    "q1": -1.063,
+    "q2": 0.4339,
+    "q3": 2.3105,
+    "freq": {
+      "very_under": 0.2512,
+      "under": 0.2512,
+      "over": 0.2464,
+      "very_over": 0.2512
+    }
   }
 }

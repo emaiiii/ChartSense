@@ -21,9 +21,21 @@ import { unzipSync } from 'fflate';
 
 import { SOURCE_SYMBOLS, BASE_INTERVAL, BINANCE_BULK_BASE } from '../lib/constants';
 
-// Hardcoded ~12 months per symbol. DO NOT replace with new Date() — these must
-// be stable so the committed dataset is reproducible.
+// Hardcoded 36 months per symbol (2022-01 .. 2024-12). DO NOT replace with
+// new Date() — these must be stable so the committed dataset is reproducible.
 const MONTHS: string[] = [
+  '2022-01',
+  '2022-02',
+  '2022-03',
+  '2022-04',
+  '2022-05',
+  '2022-06',
+  '2022-07',
+  '2022-08',
+  '2022-09',
+  '2022-10',
+  '2022-11',
+  '2022-12',
   '2023-01',
   '2023-02',
   '2023-03',
@@ -36,6 +48,18 @@ const MONTHS: string[] = [
   '2023-10',
   '2023-11',
   '2023-12',
+  '2024-01',
+  '2024-02',
+  '2024-03',
+  '2024-04',
+  '2024-05',
+  '2024-06',
+  '2024-07',
+  '2024-08',
+  '2024-09',
+  '2024-10',
+  '2024-11',
+  '2024-12',
 ];
 
 const RAW_DIR = join(process.cwd(), 'data', 'raw');

@@ -29,11 +29,21 @@ export function getById(id: string): Challenge | undefined {
 }
 
 /**
- * Base rate for a setup type. Falls back to a flat 1/3 split (n=0) if the
- * pipeline produced no entry for that type, so the reveal always has something.
+ * Base rate for a setup type. Falls back to a flat 25%-per-bucket split (n=0)
+ * with zeroed quartile thresholds if the pipeline produced no entry for that
+ * type, so the reveal/benchmark always have something to render.
  */
 export function getBaseRate(setupType: SetupType): BaseRate {
-  return BASE_RATES[setupType] ?? { up: 1 / 3, sideways: 1 / 3, down: 1 / 3, n: 0, anchor: 0 };
+  return (
+    BASE_RATES[setupType] ?? {
+      n: 0,
+      anchor: 0,
+      q1: 0,
+      q2: 0,
+      q3: 0,
+      freq: { very_under: 0.25, under: 0.25, over: 0.25, very_over: 0.25 },
+    }
+  );
 }
 
 /**

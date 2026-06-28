@@ -7,8 +7,16 @@
 //
 // Presentational: the page passes the resolved categories in (same data the grid
 // uses) so the rail and the cards can never drift.
+//
+// Client component so the Browse rail can fire the `category_selected` funnel
+// event (Gate 2 left this step uninstrumented). The category KEY is not the
+// hidden per-challenge setupType — it's the user's chosen drill category, so
+// tagging it here does not violate the no-leak rule.
+
+'use client';
 
 import Link from 'next/link';
+import { capture } from '@/lib/analytics';
 import type { CategoryCardData } from '@/lib/categories';
 
 const FILTER_GROUPS: { label: string; options: string[] }[] = [
@@ -25,7 +33,11 @@ export default function LibrarySidebar({ categories }: { categories: CategoryCar
           <ul className="rail-nav">
             {categories.map((card) => (
               <li key={card.type}>
-                <Link href={card.href} className="rail-link">
+                <Link
+                  href={card.href}
+                  className="rail-link"
+                  onClick={() => capture('category_selected', { category: card.type, source: 'sidebar' })}
+                >
                   <span className="rail-link-label">{card.title}</span>
                   <span className="rail-link-count">{card.count}</span>
                 </Link>

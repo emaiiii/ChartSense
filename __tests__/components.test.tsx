@@ -49,22 +49,30 @@ describe('RevealPanel', () => {
     correct: true,
     outcome: 'very_over',
     future: [],
-    baseRate: { up: 0.54, sideways: 0.28, down: 0.18, n: 312, anchor: 2.5 },
+    baseRate: {
+      n: 312,
+      anchor: 2.5,
+      q1: -1.4,
+      q2: 2.5,
+      q3: 6.1,
+      freq: { very_under: 0.25, under: 0.25, over: 0.25, very_over: 0.25 },
+    },
     why: 'Momentum continued past the cutoff.',
     anchor: 2.5,
     rawMove: 10.2,
   };
 
-  it('shows the disclaimer, anchor, rawMove, verdict, and why after an answer', () => {
+  it('shows the disclaimer, typical move, rawMove, distribution, verdict, and why', () => {
     render(<RevealPanel guess="very_over" result={result} />);
     expect(screen.getByText(DISCLAIMER)).toBeInTheDocument();
-    // Check for anchor and rawMove display
-    expect(screen.getByText(/Expected \(anchor\):/i)).toBeInTheDocument();
+    // Typical (median) move + actual move display
+    expect(screen.getByText(/Typical move \(median\):/i)).toBeInTheDocument();
     expect(screen.getByText(/Actual move:/i)).toBeInTheDocument();
     expect(screen.getAllByText(/\+2\.50%/).length).toBeGreaterThan(0);
     expect(screen.getByText(/\+10\.20%/)).toBeInTheDocument();
-    // Base rate copy with n
+    // Distribution / base-rate copy with n and the "this big or bigger" odds
     expect(screen.getByText(/n=312/i)).toBeInTheDocument();
+    expect(screen.getByText(/this big or bigger/i)).toBeInTheDocument();
     expect(screen.getByText(/Correct/)).toBeInTheDocument();
     expect(screen.getByText(result.why)).toBeInTheDocument();
   });

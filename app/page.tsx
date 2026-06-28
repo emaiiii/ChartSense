@@ -6,13 +6,14 @@ import { TAGLINE } from '@/lib/constants';
 import HeroChart from '@/components/visuals/HeroChart';
 import BaseRateBar from '@/components/visuals/BaseRateBar';
 import Footer from '@/components/Footer';
+import { capture } from '@/lib/analytics';
 
 // Use cases / who it's for — surfaced as a card grid further down the page.
 const USE_CASES = [
   {
     k: 'recognition',
     title: 'Train pattern recognition',
-    body: 'Rep through breakouts, reversals, and ranges until the read is instant. Pure structure — no ticker, no news, no narrative to lean on.',
+    body: 'Rep through breakouts, reversals, and ranges until the read is instant. Pure structure, no ticker, no news, no narrative to lean on.',
   },
   {
     k: 'baserates',
@@ -27,11 +28,16 @@ const USE_CASES = [
   {
     k: 'journal',
     title: 'Journal your reasoning',
-    body: 'Write your read before the reveal. Build a record of your thinking, not just your score — and see where your eye drifts.',
+    body: 'Write your read before the reveal. Build a record of your thinking, not just your score, and see where your eye drifts.',
   },
 ] as const;
 
 export default function LandingPage() {
+  // Funnel entry: landing view. No-op when analytics is unconfigured.
+  useEffect(() => {
+    capture('landing_viewed');
+  }, []);
+
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -67,7 +73,7 @@ export default function LandingPage() {
               <span className="lp-word lp-word--side" style={{ ['--w' as string]: 6 }}>odds.</span>
             </h1>
             <p className="lp-subhead">
-              Predict what happens next on real, anonymized historical charts — then see the
+              Predict what happens next on real, anonymized historical charts, then see the
               actual continuation and the base rate: what share of similar setups did the same.
             </p>
             <div className="lp-ctas">
@@ -96,10 +102,10 @@ export default function LandingPage() {
         <div className="lp-about-inner">
           <div className="lp-about-copy reveal">
             <span className="lp-kicker">What is ChartSense</span>
-            <h2 className="lp-h2">LeetCode for chart reading.</h2>
+            <h2 className="lp-h2">Sharpen your pattern recognition</h2>
             <p className="lp-lead">
               A library of hundreds of historical price setups, stripped of tickers, dates, and
-              news — so you train on pure structure. You call the next move, then the data grades
+              news, so you train on pure structure. You call the next move, then the data grades
               you against what actually happened and how often that setup pays.
             </p>
             <ul className="lp-points">
@@ -125,7 +131,7 @@ export default function LandingPage() {
             <span className="lp-step-num">01</span>
             <h3 className="lp-step-title">Read an anonymized chart</h3>
             <p className="lp-step-body">
-              Study real historical price action up to a hidden cutoff. No dates, no tickers —
+              Study real historical price action up to a hidden cutoff. No dates, no tickers,
               just structure: trend, support, resistance, momentum.
             </p>
           </article>
@@ -134,7 +140,7 @@ export default function LandingPage() {
             <h3 className="lp-step-title">Call it against the odds</h3>
             <p className="lp-step-body">
               Bet whether the next window runs over or under the setup&apos;s expected move.
-              Write your reasoning first — then commit.
+              Write your reasoning first, then commit.
             </p>
           </article>
           <article className="lp-step reveal">
